@@ -12,6 +12,14 @@ find_package(sensor_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(saps_interfaces REQUIRED)
 
+install(PROGRAMS
+  scripts/fk_calc.py
+  scripts/ik_controller_dh.py
+  scripts/arm_task_planner.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   # the following line skips the linter which checks for copyrights

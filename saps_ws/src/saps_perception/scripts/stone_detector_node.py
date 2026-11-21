@@ -64,7 +64,7 @@ class StoneDetectorNode(Node):
         self.pub_cmd_vel = self.create_publisher(Twist, '/cmd_vel', 10)
 
         # 제어 목표 상수 설정
-        self.target_z_distance = 0.33  # 돌을 잡기 위한 목표 거리 (미터, 예: 40cm)
+        self.target_z_distance = 0.34  # 돌을 잡기 위한 목표 거리 (미터, 예: 40cm)
         self.image_center_x = 848 / 2 # 이미지 가로 해상도의 절반 (424)
 
         # PI 제어기용 적분 및 시간 변수
@@ -234,20 +234,25 @@ class StoneDetectorNode(Node):
         err_yaw = self.target_yaw - self.current_yaw
         err_yaw = math.atan2(math.sin(err_yaw), math.cos(err_yaw)) # -pi ~ pi 정규화
 
+        # 정렬 완료로 간주할 허용 오차 (원하는 '어느 정도' 수준에 맞춰 값 조정)
+        TOLERANCE_X = 40.0     # 좌우 픽셀 오차 (기존 20 -> 40 픽셀로 완화)
+        TOLERANCE_Z = 0.005     # 앞뒤 거리 오차 m (기존 0.005m -> 0.02m = 2cm로 완화)
+        TOLERANCE_YAW = 0.05   # 회전 각도 오차 rad (기존 0.03rad -> 약 2.8도로 완화)
+
         # 허용 오차 (Deadband) 설정 및 적분(I) 업데이트
-        if abs(err_x) <= 10:
+        if abs(err_x) <= TOLERANCE_X:
             err_x = 0.0
             self.err_sum_x = 0.0  # 목표 도달 시 적분 초기화
         else:
             self.err_sum_x += err_x * dt
             
-        if abs(err_z) <= 0.005:
+        if abs(err_z) <= TOLERANCE_Z:
             err_z = 0.0
             self.err_sum_z = 0.0
         else:
             self.err_sum_z += err_z * dt
 
-        if abs(err_yaw) <= 0.03: # 약 1.7도 이내면 각도 회전 정지
+        if abs(err_yaw) <= TOLERANCE_YAW:
             err_yaw = 0.0
             self.err_sum_yaw = 0.0
         else:

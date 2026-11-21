@@ -46,7 +46,7 @@ class MecanumBaseNode(Node):
 
         # ROS 2 Publisher & Subscriber
         self.odom_pub = self.create_publisher(Odometry, 'odom_raw', 10)
-        self.joint_pub = self.create_publisher(JointState, 'joint_states', 10)
+        # self.joint_pub = self.create_publisher(JointState, 'joint_states', 10)
         self.cmd_vel_sub = self.create_subscription(Twist, 'cmd_vel', self.cmd_vel_callback, 10)
         
         # 통신 및 계산 주기 설정 (예: 20Hz)
@@ -137,7 +137,7 @@ class MecanumBaseNode(Node):
                     self.dist_rl / self.wheel_radius,
                     self.dist_rr / self.wheel_radius
                 ]
-                self.joint_pub.publish(joint_msg)
+                # self.joint_pub.publish(joint_msg)
 
                 # 4륜 정기구학 (FL, FR, RL, RR 모두 사용)
                 dx = (d_fl + d_fr + d_rl + d_rr) / 4.0

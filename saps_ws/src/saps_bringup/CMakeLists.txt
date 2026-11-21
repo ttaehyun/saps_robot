@@ -15,6 +15,7 @@ install(DIRECTORY
   urdf
   config
   rviz
+  meshes
   DESTINATION share/${PROJECT_NAME}
 )
 

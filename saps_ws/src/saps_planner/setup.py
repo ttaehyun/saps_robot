@@ -25,7 +25,7 @@ setup(
     entry_points={
         'console_scripts': [
             'task_server = saps_planner.task_server:main',
-            'test_server = saps_planner.test:main',
+            'test_server = saps_planner.task_server_collect:main',
         ],
     },
 )

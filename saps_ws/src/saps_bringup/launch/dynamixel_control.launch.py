@@ -7,10 +7,10 @@ from ament_index_python.packages import get_package_share_directory
 import xacro
 
 def generate_launch_description():
-    pkg_path = get_package_share_directory('robot_arm')
+    pkg_path = get_package_share_directory('saps_bringup')
     
     # 1. URDF 파일 읽기
-    xacro_file = os.path.join(pkg_path, 'urdf', 'robot.urdf.xacro')
+    xacro_file = os.path.join(pkg_path, 'urdf', 'saps_robot.xacro')
     robot_description_config = xacro.process_file(xacro_file)
     robot_description = {'robot_description': robot_description_config.toxml()}
 
