@@ -1,0 +1,1 @@
+cmd_/home/a/saps_robot/gs_usb_module/gs_usb.ko := ld -r -EL  -maarch64elf -z noexecstack --build-id=sha1  -T scripts/module.lds -o /home/a/saps_robot/gs_usb_module/gs_usb.ko /home/a/saps_robot/gs_usb_module/gs_usb.o /home/a/saps_robot/gs_usb_module/gs_usb.mod.o;  true

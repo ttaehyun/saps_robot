@@ -15,9 +15,9 @@ class MecanumBaseNode(Node):
         # 파라미터 설정 (필요에 맞게 수정)
         self.port = '/dev/ttyACM0'
         self.baudrate = 115200
-        self.wheel_radius = 0.041  # 바퀴 반지름 (m)
-        self.lx = 0.096           # 로봇 중심에서 바퀴까지의 x축 거리 (m)
-        self.ly = 0.0875          # 로봇 중심에서 바퀴까지의 y축 거리 (m)
+        self.wheel_radius = 0.040  # 바퀴 반지름 (m) - 신규 로버 STL 실측 (직경 80mm)
+        self.lx = 0.120           # 로봇 중심에서 바퀴까지의 x축 거리 (m) - 휠베이스 240mm / 2
+        self.ly = 0.1055          # 로봇 중심에서 바퀴까지의 y축 거리 (m) - 트랙폭 211mm / 2
         self.robot_radius = self.lx + self.ly # 역기구학/정기구학 계산용 R 상수
         
         self.ticks_per_rev = 720.0     # 1바퀴 회전시 엔코더 틱수

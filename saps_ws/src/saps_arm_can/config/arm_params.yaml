@@ -1,0 +1,34 @@
+mks_can_bridge_node:
+  ros__parameters:
+    can_interface: "can1"
+    can_bitrate: 500000
+    poll_rate_hz: 30.0
+    rx_timeout_sec: 0.003
+    encoder_cpr: 16384
+    default_acc: 30
+    joint_accs: [40, 100, 100, 100, 100, 15]
+
+    auto_enable_on_startup: true
+    persist_joint_state: false
+    state_cache_file: "/home/a/saps_robot/saps_ws/src/saps_arm_can/config/saps_arm_last_pose.json"
+
+    # 6축 관절 이름 (MoveIt 2 topic_based_ros2_control 호환)
+    joint_names:
+      - "joint1"
+      - "joint2"
+      - "joint3"
+      - "joint4"
+      - "joint5"
+      - "joint6"
+
+    # MKS SERVO42D / 57D CAN ID (J1~J6: 0x01 ~ 0x06)
+    can_ids: [1, 2, 3, 4, 5, 6]
+
+    # 관절별 기어 감속비 (J1=20:1, J2=30:1, J3=30:1, J4=20:1, J5=20:1, J6=1:1)
+    gear_ratios: [20.0, 30.0, 30.0, 20.0, 20.0, 1.0]
+
+    # 관절별 회전 방향 부호 (1 또는 -1)
+    directions: [1, -1, 1, -1, 1, 1]
+
+    # 관절별 모터 축 최대 허용 속도 (RPM, 0 ~ 3000)
+    max_rpms: [80, 300, 300, 300, 300, 40]

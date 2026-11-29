@@ -1,181 +1,151 @@
 #!/usr/bin/env python3
-"""PointStamped target -> analytical IK -> JointTrajectory.
+"""
+6-DOF Analytical Inverse Kinematics & Minimum-Jerk Trajectory Controller (`ik_controller_dh.py`)
 
-Robot model (standard DH):
-    T1(theta=q0/2,           d=0.095, a=0.0,    alpha=+pi/2)
-    T2(theta=q1+pi/2,        d=0.0,   a=0.244,  alpha=0)
-    T3(theta=-q2-pi/2,       d=0.0,   a=0.1628, alpha=0)
-    T4(theta=-q3,            d=0.0,   a=0.087,  alpha=-pi/2)
-    T5(theta=joint4,          d=0.02,  a=0.0,    alpha=0)
+Matches `saps_robot.xacro` 6-DOF MKS CAN Arm:
+- Base offset (`base_link` -> `arm_base_link`): X = +0.095 m, Y = 0.0 m, Z = +0.080 m
+- J1 (`joint1`, Base Yaw, Z-axis):       dZ = +0.098 m
+- J2 (`joint2`, Shoulder Pitch, Y-axis): dY = +0.072 m, dZ = +0.052 m (Z_J2 = 0.230 m)
+- J3 (`joint3`, Elbow Pitch, Y-axis):    dY = -0.072 m, L2 = 0.200 m
+- J4 (`joint4`, Forearm Pitch, Y-axis):  dY = +0.0485 m, L3 = 0.200 m
+- J5 (`joint5`, Wrist Pitch, Y-axis):    dY = -0.0485 m, L4 = 0.100 m
+- J6 (`joint6`, Wrist Roll, Z-axis):     dZ = +0.091 m
+- Gripper TCP (`gripper_tcp_link`):      dZ = +0.097 m (L5 = 0.188 m)
 
-joint4 is assumed to rotate the gripper about the final z4/tool axis.
-Because the tool offset is also along z4, joint4 changes tool roll but
-does not change the target XYZ position. PointStamped contains no
-orientation, so this node preserves the current joint4 value.
+Because Y-offsets sum to zero (+0.072 - 0.072 + 0.0485 - 0.0485 = 0.000 m) and J2~J5 all
+rotate around parallel Y axes, the TCP lies strictly in the J1 radial-vertical plane:
+  r = L2*sin(a2) + L3*sin(a3) + L4*sin(a4) + L5*sin(a5)
+  z = Z_J2 + L2*cos(a2) + L3*cos(a3) + L4*cos(a4) + L5*cos(a5)
+where a_k = sum_{i=2..k} q_i is the cumulative pitch angle from the vertical +Z axis.
+
+Features:
+- Analytical 6-DOF IK solver with 3D URDF FK verification
+- Quintic polynomial (5th-order Minimum-Jerk) trajectory interpolation
+- Direct streaming to `/arm/joint_commands` (`mks_can_bridge_node`)
 """
 
 from __future__ import annotations
 
 import math
-from typing import Optional
+import threading
+import time
+from typing import List, Optional, Tuple
 
 import numpy as np
 import rclpy
 from geometry_msgs.msg import PointStamped
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
-from std_msgs.msg import Bool
-from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
+from std_msgs.msg import Bool, Float64
 
 
-class DhIkController(Node):
+class SixDofIkController(Node):
+    JOINT_NAMES = ['joint1', 'joint2', 'joint3', 'joint4', 'joint5', 'joint6']
+
     def __init__(self) -> None:
         super().__init__('dh_ik_controller')
 
         # -------------------------
-        # ROS parameters
+        # Topics & Frames
         # -------------------------
         self.declare_parameter('target_topic', '/arm/ik_target')
         self.declare_parameter('base_frame', 'base_link')
-        self.declare_parameter('joint_state_topic', '/joint_states')
-        self.declare_parameter(
-            'trajectory_topic',
-            '/joint_trajectory_controller/joint_trajectory'
-        )
+        self.declare_parameter('joint_state_topic', '/arm/joint_states')
+        self.declare_parameter('arm_command_topic', '/arm/joint_commands')
+        self.declare_parameter('calc_done_topic', '/calc_done')
 
-        # Coordinate conversion applied to the incoming PointStamped.
-        self.declare_parameter('x_sign', 1.0)
-        self.declare_parameter('y_sign', 1.0)
-        self.declare_parameter('z_sign', 1.0)
-        self.declare_parameter('x_offset', 0.0)
-        self.declare_parameter('y_offset', 0.0)
-        self.declare_parameter('z_offset', 0.0)
+        # -------------------------
+        # 6-DOF URDF Kinematic Dimensions [m]
+        # -------------------------
+        self.declare_parameter('base_x', 0.095)
+        self.declare_parameter('base_y', 0.000)
+        self.declare_parameter('z_j2', 0.230)  # 0.080 + 0.098 + 0.052
+        self.declare_parameter('l2', 0.200)
+        self.declare_parameter('l3', 0.200)
+        self.declare_parameter('l4', 0.100)
+        self.declare_parameter('l5', 0.188)    # 0.091 + 0.097
 
-        # DH lengths [m].
-        self.declare_parameter('d1', 0.095)
-        self.declare_parameter('a2', 0.244)
-        self.declare_parameter('a3', 0.1628)
-        self.declare_parameter('a4', 0.087)
-        # d4 is zero because the measured 2 cm displacement is not along z3.
-        # It is a fixed offset along the final gripper z4 axis.
-        self.declare_parameter('d4', 0.0)
-        self.declare_parameter('tool_z', 0.02)
+        # -------------------------
+        # Tool Pitch & Redundancy Search Parameters
+        # Tool pitch is measured from the horizontal plane:
+        #   0 deg = horizontal forward, -90 deg = vertical straight down
+        # -------------------------
+        self.declare_parameter('preferred_pitch_deg', -85.0)
+        self.declare_parameter('pitch_min_deg', -95.0)
+        self.declare_parameter('pitch_max_deg', -30.0)
+        self.declare_parameter('pitch_step_deg', 2.5)
+        self.declare_parameter('fk_error_tolerance', 1.0e-3)
 
-        # Since PointStamped has no orientation, search tool pitch automatically.
-        # phi = theta2 + theta3 + theta4 = q1 - q2 - q3.
-        self.declare_parameter('pitch_min_deg', -90.0)
-        self.declare_parameter('pitch_max_deg', 90.0)
-        self.declare_parameter('pitch_step_deg', 1.0)
-        self.declare_parameter('preferred_pitch_deg', -80.0)
+        # Wrist roll (joint6) handling
+        self.declare_parameter('hold_current_joint6', True)
+        self.declare_parameter('default_joint6_value', 0.0)
+        self.declare_parameter('wrist_roll_topic', '/arm/wrist_roll_target')
 
-        self.declare_parameter('move_time', 1.0)
-        self.declare_parameter('fk_error_tolerance', 1.0e-6)
+        # -------------------------
+        # Minimum-Jerk (Quintic) Trajectory Parameters
+        # -------------------------
+        self.declare_parameter('use_quintic_spline', True)
+        self.declare_parameter('move_time', 2.0)               # Minimum base move time [sec]
+        self.declare_parameter('max_joint_vel_deg_s', 40.0)    # Auto-scales duration on far moves [deg/s]
+        self.declare_parameter('trajectory_rate_hz', 30.0)
 
-        # PointStamped has no roll/orientation information. Therefore joint4
-        # cannot be solved from XYZ alone. Preserve its current value by default.
-        self.declare_parameter('hold_current_joint4', True)
-        self.declare_parameter('default_joint4_value', 0.0)
-        self.declare_parameter('joint4_sign', 1.0)
-        self.declare_parameter('joint4_offset', 0.0)
+        # -------------------------
+        # Joint Limits [rad] (matching saps_robot.xacro)
+        # -------------------------
+        self.declare_parameter('joint1_min', -3.1416)
+        self.declare_parameter('joint1_max', 3.1416)
+        self.declare_parameter('joint2_min', -2.0944)  # +-120 deg safe range
+        self.declare_parameter('joint2_max', 2.0944)
+        self.declare_parameter('joint3_min', -2.4435)
+        self.declare_parameter('joint3_max', 2.4435)
+        self.declare_parameter('joint4_min', -2.4435)
+        self.declare_parameter('joint4_max', 2.4435)
+        self.declare_parameter('joint5_min', -2.2689)
+        self.declare_parameter('joint5_max', 2.2689)
+        self.declare_parameter('joint6_min', -3.1416)
+        self.declare_parameter('joint6_max', 3.1416)
 
-        # Preserve the current gripper opening when JointState contains it.
-        self.declare_parameter('hold_current_gripper', True)
-        self.declare_parameter('default_gripper_value', 0.2)
-
-        # Motor-space joint limits [rad].
-        self.declare_parameter('joint0_min', -1.5708)
-        self.declare_parameter('joint0_max', 1.5708)
-        self.declare_parameter('joint1_min', -1.5708)
-        self.declare_parameter('joint1_max', 0.7854)
-        self.declare_parameter('joint2_min', -1.5708)
-        self.declare_parameter('joint2_max', 1.5708)
-        self.declare_parameter('joint3_min', -1.5708)
-        self.declare_parameter('joint3_max', 1.5708)
-        self.declare_parameter('joint4_min', -3.1416)
-        self.declare_parameter('joint4_max', 3.1416)
-
+        # Load parameters
         self.target_topic = str(self.get_parameter('target_topic').value)
         self.base_frame = str(self.get_parameter('base_frame').value)
         joint_state_topic = str(self.get_parameter('joint_state_topic').value)
-        trajectory_topic = str(self.get_parameter('trajectory_topic').value)
+        arm_command_topic = str(self.get_parameter('arm_command_topic').value)
+        calc_done_topic = str(self.get_parameter('calc_done_topic').value)
 
-        self.x_sign = float(self.get_parameter('x_sign').value)
-        self.y_sign = float(self.get_parameter('y_sign').value)
-        self.z_sign = float(self.get_parameter('z_sign').value)
-        self.x_offset = float(self.get_parameter('x_offset').value)
-        self.y_offset = float(self.get_parameter('y_offset').value)
-        self.z_offset = float(self.get_parameter('z_offset').value)
+        self.base_x = float(self.get_parameter('base_x').value)
+        self.base_y = float(self.get_parameter('base_y').value)
+        self.z_j2 = float(self.get_parameter('z_j2').value)
+        self.l2 = float(self.get_parameter('l2').value)
+        self.l3 = float(self.get_parameter('l3').value)
+        self.l4 = float(self.get_parameter('l4').value)
+        self.l5 = float(self.get_parameter('l5').value)
 
-        self.d1 = float(self.get_parameter('d1').value)
-        self.a2 = float(self.get_parameter('a2').value)
-        self.a3 = float(self.get_parameter('a3').value)
-        self.a4 = float(self.get_parameter('a4').value)
-        self.d4 = float(self.get_parameter('d4').value)
-        self.tool_z = float(self.get_parameter('tool_z').value)
-
+        self.preferred_pitch_deg = float(self.get_parameter('preferred_pitch_deg').value)
         self.pitch_min_deg = float(self.get_parameter('pitch_min_deg').value)
         self.pitch_max_deg = float(self.get_parameter('pitch_max_deg').value)
-        self.pitch_step_deg = float(self.get_parameter('pitch_step_deg').value)
-        self.preferred_pitch_deg = float(
-            self.get_parameter('preferred_pitch_deg').value
-        )
+        self.pitch_step_deg = max(0.5, float(self.get_parameter('pitch_step_deg').value))
+        self.fk_error_tolerance = float(self.get_parameter('fk_error_tolerance').value)
 
-        self.move_time = float(self.get_parameter('move_time').value)
-        self.fk_error_tolerance = float(
-            self.get_parameter('fk_error_tolerance').value
-        )
+        self.hold_current_joint6 = bool(self.get_parameter('hold_current_joint6').value)
+        self.joint6_value = float(self.get_parameter('default_joint6_value').value)
+        self.desired_joint6_override: Optional[float] = None
+        wrist_roll_topic = str(self.get_parameter('wrist_roll_topic').value)
 
-        self.hold_current_joint4 = bool(
-            self.get_parameter('hold_current_joint4').value
+        self.use_quintic_spline = bool(self.get_parameter('use_quintic_spline').value)
+        self.move_time = max(0.2, float(self.get_parameter('move_time').value))
+        self.max_joint_vel_rad_s = math.radians(
+            max(5.0, float(self.get_parameter('max_joint_vel_deg_s').value))
         )
-        self.joint4_value = float(
-            self.get_parameter('default_joint4_value').value
-        )
-        self.joint4_sign = float(self.get_parameter('joint4_sign').value)
-        self.joint4_offset = float(self.get_parameter('joint4_offset').value)
+        self.trajectory_rate_hz = max(10.0, float(self.get_parameter('trajectory_rate_hz').value))
 
-        self.hold_current_gripper = bool(
-            self.get_parameter('hold_current_gripper').value
-        )
-        self.gripper_value = float(
-            self.get_parameter('default_gripper_value').value
-        )
-
-        self.joint_limits = [
-            (
-                float(self.get_parameter('joint0_min').value),
-                float(self.get_parameter('joint0_max').value),
-            ),
-            (
-                float(self.get_parameter('joint1_min').value),
-                float(self.get_parameter('joint1_max').value),
-            ),
-            (
-                float(self.get_parameter('joint2_min').value),
-                float(self.get_parameter('joint2_max').value),
-            ),
-            (
-                float(self.get_parameter('joint3_min').value),
-                float(self.get_parameter('joint3_max').value),
-            ),
+        self.joint_limits: List[Tuple[float, float]] = [
+            (float(self.get_parameter(f'joint{i}_min').value), float(self.get_parameter(f'joint{i}_max').value))
+            for i in range(1, 7)
         ]
-        self.joint4_limits = (
-            float(self.get_parameter('joint4_min').value),
-            float(self.get_parameter('joint4_max').value),
-        )
 
-        if self.pitch_step_deg <= 0.0:
-            raise ValueError('pitch_step_deg must be greater than zero.')
-
-        # -------------------------
-        # Publishers / subscribers
-        # -------------------------
-        self.traj_pub = self.create_publisher(
-            JointTrajectory,
-            trajectory_topic,
-            10,
-        )
-        self.calc_complete_pub = self.create_publisher(Bool, '/calc_done', 10)
+        # Publishers & Subscribers
+        self.arm_cmd_pub = self.create_publisher(JointState, arm_command_topic, 10)
+        self.calc_done_pub = self.create_publisher(Bool, calc_done_topic, 10)
 
         self.target_sub = self.create_subscription(
             PointStamped,
@@ -189,320 +159,403 @@ class DhIkController(Node):
             self.joint_state_callback,
             10,
         )
+        self.wrist_roll_sub = self.create_subscription(
+            Float64,
+            wrist_roll_topic,
+            self.wrist_roll_callback,
+            10,
+        )
 
-        self.target: Optional[tuple[float, float, float]] = None
-        self.current_joints: Optional[tuple[float, float, float, float]] = None
+        self.current_joints: Optional[List[float]] = None
+        self.last_target_xyz: Optional[Tuple[float, float, float]] = None
+
+        # Real-time 30Hz C^2-continuous Quintic Trajectory Replanning state
+        self.traj_lock = threading.Lock()
+        self.traj_active = False
+        self.traj_t0 = 0.0
+        self.traj_duration = 1.0
+        self.traj_coeffs: Optional[np.ndarray] = None  # shape (6, 6): a0..a5 per joint
+        self.traj_q_goal: Optional[np.ndarray] = None
+        self.cmd_q = np.zeros(6, dtype=float)
+        self.cmd_v = np.zeros(6, dtype=float)
+        self.cmd_a = np.zeros(6, dtype=float)
+        self.cmd_initialized = False
+
+        dt = 1.0 / self.trajectory_rate_hz
+        self.traj_timer = self.create_timer(dt, self._trajectory_timer_callback)
 
         self.get_logger().info(
-            'DH IK controller started | '
-            f'target={self.target_topic}, d4={self.d4:.3f}, '
-            f'tool_z={self.tool_z:.3f}'
+            f'6-DOF IK Controller ready | target={self.target_topic} -> cmd={arm_command_topic} | '
+            f'L=[{self.l2:.3f}, {self.l3:.3f}, {self.l4:.3f}, {self.l5:.3f}] m | '
+            f'Quintic Spline={self.use_quintic_spline} ({self.move_time:.1f}s @ {self.trajectory_rate_hz:.0f}Hz)'
         )
 
     # ======================================================
-    # ROS callbacks
+    # ROS Callbacks
     # ======================================================
-    def target_callback(self, msg: PointStamped) -> None:
-        # This node assumes the point is already expressed in base_frame.
-        # PointStamped is used so frame mismatch can be detected safely.
-        source_frame = msg.header.frame_id.strip()
-        if source_frame and source_frame != self.base_frame:
-            self.get_logger().error(
-                f'목표 좌표 frame_id={source_frame} 입니다. '
-                f'{self.base_frame} 좌표로 TF 변환한 PointStamped를 입력하세요.'
-            )
-            return
-
-        x = self.x_sign * msg.point.x + self.x_offset
-        y = self.y_sign * msg.point.y + self.y_offset
-        z = self.z_sign * msg.point.z + self.z_offset
-
-        if not all(math.isfinite(v) for v in (x, y, z)):
-            self.get_logger().error('PointStamped에 NaN 또는 inf가 들어왔습니다.')
-            return
-
-        # 수신 즉시 IK 계산 및 궤적 발행
-        result = self.auto_pitch_ik(x, y, z)
-        if result is None:
-            self.calc_complete_pub.publish(Bool(data=False))
-            self.get_logger().error(f'유효한 IK 해가 없습니다 | x={x:.4f}, y={y:.4f}, z={z:.4f}')
-            return
-
-        q0, q1, q2, q3, pitch_deg, fk_error = result
-        positions = [q0, q1, q2, q3, self.joint4_value, self.gripper_value]
-        self.publish_trajectory(positions, self.move_time)
-        
-        self.calc_complete_pub.publish(Bool(data=True))
-        self.get_logger().info(
-            f'IK OK | pitch={pitch_deg:.1f} deg | FK error={fk_error:.3e} m'
-        )
-
     def joint_state_callback(self, msg: JointState) -> None:
         try:
-            q0 = msg.position[msg.name.index('joint0')]
-            q1 = msg.position[msg.name.index('joint1')]
-            q2 = msg.position[msg.name.index('joint2')]
-            q3 = msg.position[msg.name.index('joint3')]
+            q = [float(msg.position[msg.name.index(j)]) for j in self.JOINT_NAMES]
         except (ValueError, IndexError):
             return
 
-        self.current_joints = (q0, q1, q2, q3)
+        if all(math.isfinite(v) for v in q):
+            self.current_joints = q
+            if not self.cmd_initialized:
+                self.cmd_q = np.array(q, dtype=float)
+                self.cmd_initialized = True
+            if self.hold_current_joint6 and self.desired_joint6_override is None:
+                lo, hi = self.joint_limits[5]
+                if lo <= q[5] <= hi:
+                    self.joint6_value = q[5]
 
-        if self.hold_current_joint4:
-            try:
-                joint4_index = msg.name.index('joint4')
-                joint4 = msg.position[joint4_index]
-                if self.joint4_limits[0] <= joint4 <= self.joint4_limits[1]:
-                    self.joint4_value = joint4
-                else:
-                    self.get_logger().warning(
-                        f'현재 joint4={joint4:.4f} rad가 제한 범위를 벗어났습니다.'
-                    )
-            except (ValueError, IndexError):
-                pass
+    def wrist_roll_callback(self, msg: Float64) -> None:
+        """Update target wrist roll (Joint 6). Applied together with the next or active IK motion."""
+        val = float(msg.data)
+        if not math.isfinite(val):
+            return
+        lo, hi = self.joint_limits[5]
+        clamped = max(lo, min(hi, self.wrap_angle(val)))
+        self.desired_joint6_override = clamped
+        self.joint6_value = clamped
 
-        if self.hold_current_gripper:
-            try:
-                gripper_index = msg.name.index('gripper_left_joint')
-                self.gripper_value = msg.position[gripper_index]
-            except (ValueError, IndexError):
-                pass
+        with self.traj_lock:
+            is_active = self.traj_active
+            q_goal_curr = self.traj_q_goal.copy() if self.traj_q_goal is not None else None
 
-    # ======================================================
-    # Analytical IK
-    # ======================================================
-    @staticmethod
-    def wrap_angle(angle: float, period: float = 2.0 * math.pi) -> float:
-        return (angle + period / 2.0) % period - period / 2.0
+        if is_active and q_goal_curr is not None:
+            # Only trigger replan if target J6 has meaningfully changed (>= 3 deg)
+            if abs(clamped - q_goal_curr[5]) >= math.radians(3.0):
+                q_goal_curr[5] = clamped
+                self.get_logger().info(
+                    f'[Wrist Roll Replan] Dynamic J6 target -> {math.degrees(clamped):+.1f}° ({clamped:+.3f} rad)'
+                )
+                self.execute_motion(q_goal_curr.tolist(), self.move_time)
 
-    def check_joint_limits(self, joints: tuple[float, float, float, float]) -> bool:
-        tolerance = 1.0e-9
-        return all(
-            lower - tolerance <= value <= upper + tolerance
-            for value, (lower, upper) in zip(joints, self.joint_limits)
+    def target_callback(self, msg: PointStamped) -> None:
+        source_frame = msg.header.frame_id.strip()
+        if source_frame and source_frame != self.base_frame:
+            self.get_logger().error(
+                f'Target frame_id="{source_frame}" does not match base_frame="{self.base_frame}".'
+            )
+            self.calc_done_pub.publish(Bool(data=False))
+            return
+
+        x, y, z = float(msg.point.x), float(msg.point.y), float(msg.point.z)
+        if not all(math.isfinite(v) for v in (x, y, z)):
+            self.get_logger().error('Target PointStamped contains NaN or Inf.')
+            self.calc_done_pub.publish(Bool(data=False))
+            return
+
+        solution = self.solve_ik(x, y, z)
+        if solution is None:
+            self.get_logger().error(
+                f'No valid 6-DOF IK solution for target=({x:.4f}, {y:.4f}, {z:.4f}) m'
+            )
+            self.calc_done_pub.publish(Bool(data=False))
+            return
+
+        q_target, pitch_deg, fk_error = solution
+        self.last_target_xyz = (x, y, z)
+        deg_str = ', '.join(f'J{i+1}:{math.degrees(v):+6.1f}°' for i, v in enumerate(q_target))
+        self.get_logger().info(
+            f'IK Solved -> [{deg_str}] | pitch={pitch_deg:.1f}° | FK err={fk_error*1000:.2f} mm'
         )
 
-    def solve_pitch(
+        # Execute or smoothly replan trajectory in-flight
+        self.execute_motion(q_target, self.move_time)
+
+    # ======================================================
+    # 6-DOF Analytical Inverse Kinematics & 3D FK Verification
+    # ======================================================
+    @staticmethod
+    def wrap_angle(angle: float) -> float:
+        return (angle + math.pi) % (2.0 * math.pi) - math.pi
+
+    def check_limits(self, q: List[float]) -> bool:
+        tol = 1.0e-6
+        return all(
+            lo - tol <= val <= hi + tol
+            for val, (lo, hi) in zip(q, self.joint_limits)
+        )
+
+    def fk_position(self, q: List[float]) -> np.ndarray:
+        """Closed-form 3D TCP position in `base_link` (identical to URDF matrix chain)."""
+        q1, q2, q3, q4, q5, _ = q
+        a2 = q2
+        a3 = q2 + q3
+        a4 = q2 + q3 + q4
+        a5 = q2 + q3 + q4 + q5
+
+        r = (
+            self.l2 * math.sin(a2)
+            + self.l3 * math.sin(a3)
+            + self.l4 * math.sin(a4)
+            + self.l5 * math.sin(a5)
+        )
+        z = (
+            self.z_j2
+            + self.l2 * math.cos(a2)
+            + self.l3 * math.cos(a3)
+            + self.l4 * math.cos(a4)
+            + self.l5 * math.cos(a5)
+        )
+        x = self.base_x + r * math.cos(q1)
+        y = self.base_y + r * math.sin(q1)
+        return np.array([x, y, z], dtype=float)
+
+    def solve_for_pitch(
         self,
         x: float,
         y: float,
         z: float,
-        pitch_rad: float,
-    ) -> list[tuple[float, float, float, float, float]]:
-        """Return all valid motor-space solutions for one tool pitch.
-
-        pitch_rad is phi, the direction angle of the final a4 link in the
-        radial-z plane:
-            phi = theta2 + theta3 + theta4 = q1 - q2 - q3
+        pitch_from_horiz_deg: float,
+    ) -> List[Tuple[List[float], float]]:
         """
-        xy_squared = x * x + y * y
-        d4_squared = self.d4 * self.d4
-        tolerance = 1.0e-9
+        Solve 6-DOF joint angles for a given tool pitch angle (relative to horizontal).
+        - pitch_from_horiz_deg = -90° -> phi = 180° (pointing straight down -Z)
+        - pitch_from_horiz_deg =   0° -> phi =  90° (pointing horizontal forward +r)
+        """
+        dx = x - self.base_x
+        dy = y - self.base_y
+        r_target = math.hypot(dx, dy)
+        q1 = self.wrap_angle(math.atan2(dy, dx))
 
-        if xy_squared < d4_squared - tolerance:
-            return []
+        # Cumulative pitch angle from vertical +Z axis:
+        phi = (math.pi / 2.0) - math.radians(pitch_from_horiz_deg)
 
-        radial_abs = math.sqrt(max(0.0, xy_squared - d4_squared))
-        target_azimuth = math.atan2(y, x)
-        solutions = []
+        # Wrist pitch center (J5) in radial-vertical plane relative to J2:
+        r5 = r_target - self.l5 * math.sin(phi)
+        z5 = (z - self.z_j2) - self.l5 * math.cos(phi)
 
-        # radial_sign=-1 represents the geometrically opposite base branch.
-        for radial_sign in (1.0, -1.0):
-            radial = radial_sign * radial_abs
+        # Sweep forearm cumulative pitch angle alpha4 = q2 + q3 + q4 between
+        # the direct J2->J5 bearing and the final tool pitch phi.
+        bearing_j5 = math.atan2(r5, z5)
+        solutions: List[Tuple[List[float], float]] = []
 
-            theta1 = target_azimuth + math.atan2(self.d4, radial)
-            theta1 = self.wrap_angle(theta1)
+        # Sample alpha4 weights w in [0.25, 0.85] for smooth arch configurations
+        for w in (0.35, 0.45, 0.55, 0.65, 0.75, 0.25, 0.85):
+            alpha4 = bearing_j5 + w * (phi - bearing_j5)
 
-            # Remove the final a4 link and optional z4 tool offset.
-            wrist_r = (
-                radial
-                - self.a4 * math.cos(pitch_rad)
-                + self.tool_z * math.sin(pitch_rad)
-            )
-            wrist_z = (
-                z
-                - self.d1
-                - self.a4 * math.sin(pitch_rad)
-                - self.tool_z * math.cos(pitch_rad)
-            )
+            # J4 position relative to J2
+            r4 = r5 - self.l4 * math.sin(alpha4)
+            z4 = z5 - self.l4 * math.cos(alpha4)
 
-            cos_theta3 = (
-                wrist_r * wrist_r
-                + wrist_z * wrist_z
-                - self.a2 * self.a2
-                - self.a3 * self.a3
-            ) / (2.0 * self.a2 * self.a3)
-
-            if cos_theta3 < -1.0 - tolerance or cos_theta3 > 1.0 + tolerance:
+            dist_sq = r4 * r4 + z4 * z4
+            cos_q3 = (dist_sq - self.l2 * self.l2 - self.l3 * self.l3) / (2.0 * self.l2 * self.l3)
+            if abs(cos_q3) > 1.0 + 1.0e-7:
                 continue
 
-            cos_theta3 = max(-1.0, min(1.0, cos_theta3))
-            sin_abs = math.sqrt(max(0.0, 1.0 - cos_theta3 * cos_theta3))
+            cos_q3 = max(-1.0, min(1.0, cos_q3))
+            sin_q3_abs = math.sqrt(max(0.0, 1.0 - cos_q3 * cos_q3))
 
+            # Prefer elbow-up (+sin_q3_abs) first, then elbow-down (-sin_q3_abs)
             for elbow_sign in (1.0, -1.0):
-                theta3 = math.atan2(elbow_sign * sin_abs, cos_theta3)
-                theta2 = math.atan2(wrist_z, wrist_r) - math.atan2(
-                    self.a3 * math.sin(theta3),
-                    self.a2 + self.a3 * math.cos(theta3),
+                q3 = math.atan2(elbow_sign * sin_q3_abs, cos_q3)
+                q2 = math.atan2(r4, z4) - math.atan2(
+                    self.l3 * math.sin(q3),
+                    self.l2 + self.l3 * math.cos(q3),
                 )
-                theta4 = pitch_rad - theta2 - theta3
+                q4 = self.wrap_angle(alpha4 - (q2 + q3))
+                q5 = self.wrap_angle(phi - alpha4)
+                q6 = self.joint6_value
 
-                # DH angles -> actual motor JointState values.
-                q0 = self.wrap_angle(2.0 * theta1, 4.0 * math.pi)
-                q1 = self.wrap_angle(theta2 - math.pi / 2.0)
-                q2 = self.wrap_angle(-theta3 - math.pi / 2.0)
-                q3 = self.wrap_angle(-theta4)
-                joints = (q0, q1, q2, q3)
-
-                if not self.check_joint_limits(joints):
+                q_cand = [q1, self.wrap_angle(q2), self.wrap_angle(q3), q4, q5, q6]
+                if not self.check_limits(q_cand):
                     continue
 
-                fk_position = self.fk_position(*joints, self.joint4_value)
-                fk_error = float(
-                    np.linalg.norm(
-                        fk_position - np.array([x, y, z], dtype=float)
-                    )
-                )
-
-                if fk_error <= self.fk_error_tolerance:
-                    solutions.append((*joints, fk_error))
+                fk_pos = self.fk_position(q_cand)
+                fk_err = float(np.linalg.norm(fk_pos - np.array([x, y, z], dtype=float)))
+                if fk_err <= self.fk_error_tolerance:
+                    solutions.append((q_cand, fk_err))
 
         return solutions
 
-    def auto_pitch_ik(
+    def solve_ik(
         self,
         x: float,
         y: float,
         z: float,
-    ) -> Optional[tuple[float, float, float, float, float, float]]:
+    ) -> Optional[Tuple[List[float], float, float]]:
+        curr = self.current_joints or [0.0] * 6
         candidates = []
+
         pitch = self.pitch_min_deg
-        current = self.current_joints or (0.0, 0.0, 0.0, 0.0)
-
         while pitch <= self.pitch_max_deg + 1.0e-9:
-            pitch_rad = math.radians(pitch)
-
-            for q0, q1, q2, q3, fk_error in self.solve_pitch(
-                x,
-                y,
-                z,
-                pitch_rad,
-            ):
-                joints = (q0, q1, q2, q3)
-                movement_cost = sum(
-                    (candidate - present) ** 2
-                    for candidate, present in zip(joints, current)
-                )
+            for q_cand, fk_err in self.solve_for_pitch(x, y, z, pitch):
                 pitch_cost = abs(pitch - self.preferred_pitch_deg)
+                # Penalize elbow-down (q3 < 0) so the arm arches cleanly above the ground/rover
+                elbow_penalty = 0.0 if q_cand[2] >= 0.0 else 5.0
+                # Smooth load distribution across J2~J5 and minimal motion from current pose
+                bend_cost = 0.3 * (q_cand[2] ** 2 + q_cand[3] ** 2 + q_cand[4] ** 2)
+                move_cost = sum((c - p) ** 2 for c, p in zip(q_cand[:5], curr[:5]))
 
-                candidates.append(
-                    (
-                        pitch_cost,
-                        movement_cost,
-                        fk_error,
-                        q0,
-                        q1,
-                        q2,
-                        q3,
-                        pitch,
-                    )
-                )
+                total_cost = pitch_cost * 0.2 + elbow_penalty + bend_cost + move_cost
+                candidates.append((total_cost, fk_err, q_cand, pitch))
 
             pitch += self.pitch_step_deg
 
         if not candidates:
             return None
 
-        # First preserve the preferred pitch, then minimize joint movement.
-        candidates.sort(key=lambda item: (item[0], item[1], item[2]))
-        _, _, fk_error, q0, q1, q2, q3, pitch_deg = candidates[0]
-        return q0, q1, q2, q3, pitch_deg, fk_error
+        candidates.sort(key=lambda item: item[0])
+        _, fk_err, best_q, best_pitch = candidates[0]
+        return best_q, best_pitch, fk_err
 
     # ======================================================
-    # FK used to validate every IK solution
+    # Minimum-Jerk (Quintic Polynomial) Trajectory Execution
     # ======================================================
-    @staticmethod
-    def dh_matrix(theta: float, d: float, a: float, alpha: float) -> np.ndarray:
-        ct, st = math.cos(theta), math.sin(theta)
-        ca, sa = math.cos(alpha), math.sin(alpha)
-
-        return np.array(
-            [
-                [ct, -st * ca, st * sa, a * ct],
-                [st, ct * ca, -ct * sa, a * st],
-                [0.0, sa, ca, d],
-                [0.0, 0.0, 0.0, 1.0],
-            ],
-            dtype=float,
-        )
-
-    def fk_position(
+    def publish_joint_command(
         self,
-        q0: float,
-        q1: float,
-        q2: float,
-        q3: float,
-        q4: float = 0.0,
+        positions: List[float],
+        velocities: Optional[List[float]] = None,
+    ) -> None:
+        msg = JointState()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.name = list(self.JOINT_NAMES)
+        msg.position = [float(p) for p in positions]
+        if velocities is not None:
+            msg.velocity = [float(v) for v in velocities]
+        self.arm_cmd_pub.publish(msg)
+
+    def execute_motion(self, q_target: List[float], duration: float) -> None:
+        """
+        Compute or dynamically replan a C^2-continuous 5th-order Quintic trajectory.
+        If a trajectory is already running, inherits the instantaneous (q, v, a) state
+        as initial boundary conditions so there is zero velocity/acceleration discontinuity.
+        """
+        with self.traj_lock:
+            now = time.monotonic()
+
+            if self.traj_active and self.traj_coeffs is not None:
+                # Sample current running trajectory at exact switch time t_elapsed
+                t_elapsed = min(self.traj_duration, max(0.0, now - self.traj_t0))
+                q0, v0, a0 = self._eval_quintic(self.traj_coeffs, t_elapsed)
+                is_replan = True
+            else:
+                q_init = self.current_joints if self.current_joints is not None else [0.0] * 6
+                q0 = np.array(q_init, dtype=float)
+                v0 = np.zeros(6, dtype=float)
+                a0 = np.zeros(6, dtype=float)
+                is_replan = False
+
+            qf = np.array(q_target, dtype=float)
+            vf = np.zeros(6, dtype=float)
+            af = np.zeros(6, dtype=float)
+
+            if not self.use_quintic_spline or duration <= 0.1:
+                self.traj_active = False
+                self.cmd_q = qf.copy()
+                self.cmd_v = np.zeros(6, dtype=float)
+                self.cmd_a = np.zeros(6, dtype=float)
+                self.publish_joint_command(qf.tolist())
+                self.calc_done_pub.publish(Bool(data=True))
+                return
+
+            delta_q = qf - q0
+            max_delta_rad = float(np.max(np.abs(delta_q)))
+
+            # If already at target and nearly stationary, finish immediately
+            if max_delta_rad < 1.0e-4 and float(np.max(np.abs(v0))) < 1.0e-3:
+                self.traj_active = False
+                self.publish_joint_command(qf.tolist())
+                self.calc_done_pub.publish(Bool(data=True))
+                return
+
+            # Adaptive duration scaling: ensures peak velocity stays within max_joint_vel_rad_s
+            min_vel_duration = (1.875 * max_delta_rad) / self.max_joint_vel_rad_s
+            effective_duration = max(0.25, max(float(duration), min_vel_duration) if not is_replan else max(0.5, min_vel_duration))
+
+            self.traj_coeffs = self._solve_quintic_coeffs(q0, v0, a0, qf, vf, af, effective_duration)
+            self.traj_t0 = now
+            self.traj_duration = effective_duration
+            self.traj_q_goal = qf.copy()
+            self.traj_active = True
+
+            mode_tag = 'REPLAN (C2 smooth)' if is_replan else 'NEW'
+            self.get_logger().info(
+                f'[{mode_tag}] Quintic trajectory: max_Δ={math.degrees(max_delta_rad):.1f}°, '
+                f'|v0|_max={math.degrees(float(np.max(np.abs(v0)))):.1f}°/s, T={effective_duration:.2f}s'
+            )
+
+    @staticmethod
+    def _solve_quintic_coeffs(
+        q0: np.ndarray,
+        v0: np.ndarray,
+        a0: np.ndarray,
+        qf: np.ndarray,
+        vf: np.ndarray,
+        af: np.ndarray,
+        T: float,
     ) -> np.ndarray:
-        t1 = self.dh_matrix(q0 / 2.0, self.d1, 0.0, math.pi / 2.0)
-        t2 = self.dh_matrix(q1 + math.pi / 2.0, 0.0, self.a2, 0.0)
-        t3 = self.dh_matrix(-q2 - math.pi / 2.0, 0.0, self.a3, 0.0)
-        t4 = self.dh_matrix(-q3, self.d4, self.a4, -math.pi / 2.0)
+        """
+        Closed-form 5th-order polynomial coefficients for arbitrary boundary conditions:
+          q(t) = a0 + a1*t + a2*t^2 + a3*t^3 + a4*t^4 + a5*t^5,  t in [0, T]
+        Returns array of shape (6, 6) where row i is [c0, c1, c2, c3, c4, c5].
+        """
+        T2 = T * T
+        T3 = T2 * T
+        T4 = T3 * T
+        T5 = T4 * T
 
-        # joint4 rotates about z4. The 2 cm gripper offset is d5 along
-        # the same axis, so q4 changes roll but not the XYZ position.
-        theta5 = self.joint4_sign * q4 + self.joint4_offset
-        t5 = self.dh_matrix(theta5, self.tool_z, 0.0, 0.0)
+        h = qf - q0
+        c0 = q0
+        c1 = v0
+        c2 = 0.5 * a0
+        c3 = (20.0 * h - (8.0 * vf + 12.0 * v0) * T - (3.0 * a0 - af) * T2) / (2.0 * T3)
+        c4 = (-30.0 * h + (14.0 * vf + 16.0 * v0) * T + (3.0 * a0 - 2.0 * af) * T2) / (2.0 * T4)
+        c5 = (12.0 * h - 6.0 * (vf + v0) * T - (a0 - af) * T2) / (2.0 * T5)
+        return np.stack([c0, c1, c2, c3, c4, c5], axis=1)
 
-        transform = t1 @ t2 @ t3 @ t4 @ t5
-        return transform[:3, 3]
+    @staticmethod
+    def _eval_quintic(coeffs: np.ndarray, t: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Evaluate position q(t), velocity v(t), and acceleration a(t) at time t."""
+        t2 = t * t
+        t3 = t2 * t
+        t4 = t3 * t
+        t5 = t4 * t
 
-    # ======================================================
-    # Trajectory output
-    # ======================================================
-    def publish_trajectory(self, positions: list[float], duration: float) -> None:
-        if len(positions) != 6:
-            raise ValueError('Trajectory position list must contain six joints.')
+        c0, c1, c2, c3, c4, c5 = (coeffs[:, i] for i in range(6))
+        q = c0 + c1 * t + c2 * t2 + c3 * t3 + c4 * t4 + c5 * t5
+        v = c1 + 2.0 * c2 * t + 3.0 * c3 * t2 + 4.0 * c4 * t3 + 5.0 * c5 * t4
+        a = 2.0 * c2 + 6.0 * c3 * t + 12.0 * c4 * t2 + 20.0 * c5 * t3
+        return q, v, a
 
-        trajectory = JointTrajectory()
-        trajectory.joint_names = [
-            'joint0',
-            'joint1',
-            'joint2',
-            'joint3',
-            'joint4',
-            'gripper_left_joint',
-        ]
+    def _trajectory_timer_callback(self) -> None:
+        """30Hz real-time trajectory streaming & completion check."""
+        with self.traj_lock:
+            if not self.traj_active or self.traj_coeffs is None or self.traj_q_goal is None:
+                return
 
-        point = JointTrajectoryPoint()
-        point.positions = positions
+            elapsed = time.monotonic() - self.traj_t0
+            if elapsed >= self.traj_duration:
+                qf = self.traj_q_goal.copy()
+                self.cmd_q = qf
+                self.cmd_v = np.zeros(6, dtype=float)
+                self.cmd_a = np.zeros(6, dtype=float)
+                self.traj_active = False
+                self.publish_joint_command(qf.tolist())
+                self.calc_done_pub.publish(Bool(data=True))
+                return
 
-        safe_duration = max(1.0, float(duration))
-        point.time_from_start.sec = int(safe_duration)
-        point.time_from_start.nanosec = int(
-            round((safe_duration - int(safe_duration)) * 1.0e9)
-        )
-
-        # Handle a rounding result of exactly 1 second.
-        if point.time_from_start.nanosec >= 1_000_000_000:
-            point.time_from_start.sec += 1
-            point.time_from_start.nanosec -= 1_000_000_000
-
-        trajectory.points.append(point)
-        self.traj_pub.publish(trajectory)
+            q_step, v_step, a_step = self._eval_quintic(self.traj_coeffs, elapsed)
+            self.cmd_q = q_step
+            self.cmd_v = v_step
+            self.cmd_a = a_step
+            self.publish_joint_command(q_step.tolist(), velocities=np.abs(v_step).tolist())
 
 
 def main(args=None) -> None:
     rclpy.init(args=args)
-    node = DhIkController()
-
+    node = SixDofIkController()
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:
         pass
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == '__main__':

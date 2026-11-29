@@ -1,49 +1,61 @@
 <?xml version="1.0"?>
 <robot name="saps_robot" xmlns:xacro="http://ros.org/wiki/xacro">
 
-  <!-- 가상 하드웨어 사용 여부를 결정하는 인자 (launch 파일에서 덮어쓰기 가능) -->
+  <!-- 가상 하드웨어 사용 여부 인자 -->
   <xacro:arg name="use_fake_hardware" default="false"/>
 
-  <!-- 로봇 크기 속성 (단위: m) -->
-  <xacro:property name="base_width" value="0.155"/>
-  <xacro:property name="base_length" value="0.29"/>
-  <xacro:property name="base_height" value="0.061"/>
-  <xacro:property name="wheel_radius" value="0.041"/>
-  <xacro:property name="wheel_width" value="0.0375"/>
-  
-  <!-- 바퀴 중심 위치 (MecanumbaseNode의 lx=0.096, ly=0.0875와 동일) -->
-  <xacro:property name="wheel_offset_x" value="0.096"/>
-  <xacro:property name="wheel_offset_y" value="0.0875"/>
+  <!-- ===================================================================== -->
+  <!-- 1. 신규 3D 프린팅 로버 치수 속성 (Fusion 360 STL 실측값, 단위: m)      -->
+  <!--    - 차체 외형: 길이(X) 330.0mm, 폭(Y) 260.0mm, 높이(Z) 130.0mm        -->
+  <!--    - 휠베이스(2*lx): 240.0mm (lx = 0.120m)                            -->
+  <!--    - 트랙 폭(2*ly):  211.0mm (ly = 0.1055m)                           -->
+  <!--    - 바퀴 반지름(R): 40.0mm  (직경 80.0mm, 폭 41.0mm, 축 높이 Z=0.018m)-->
+  <!-- ===================================================================== -->
+  <xacro:property name="base_length"    value="0.330"/>
+  <xacro:property name="base_width"     value="0.260"/>
+  <xacro:property name="base_height"    value="0.130"/>
+  <xacro:property name="deck_height"    value="0.080"/>
+  <xacro:property name="wheel_radius"   value="0.040"/>
+  <xacro:property name="wheel_width"    value="0.041"/>
+  <xacro:property name="wheel_offset_x" value="0.120"/>
+  <xacro:property name="wheel_offset_y" value="0.1055"/>
+  <xacro:property name="wheel_offset_z" value="0.018"/>
 
-  <!-- 로봇 몸체 (base_link) -->
+  <!-- 공통 재질(Materials) -->
+  <material name="dark_gray"><color rgba="0.22 0.24 0.27 1.0"/></material>
+  <material name="wheel_gray"><color rgba="0.35 0.35 0.38 1.0"/></material>
+  <material name="arm_white"><color rgba="0.92 0.92 0.94 1.0"/></material>
+  <material name="arm_blue"><color rgba="0.15 0.38 0.82 1.0"/></material>
+  <material name="sensor_black"><color rgba="0.10 0.10 0.12 1.0"/></material>
+  <material name="imu_red"><color rgba="0.85 0.15 0.15 1.0"/></material>
+
+  <!-- ===================================================================== -->
+  <!-- 2. 로버 본체 (base_link) 및 4륜 메카넘 휠                             -->
+  <!-- ===================================================================== -->
   <link name="base_link">
     <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <box size="${base_length} ${base_width} ${base_height}"/>
+        <mesh filename="package://saps_bringup/meshes/rover_body.stl"/>
       </geometry>
-      <material name="blue">
-        <color rgba="0.1 0.3 0.8 1.0"/>
-      </material>
+      <material name="dark_gray"/>
     </visual>
     <collision>
+      <origin xyz="0 0 ${base_height/2}" rpy="0 0 0"/>
       <geometry>
         <box size="${base_length} ${base_width} ${base_height}"/>
       </geometry>
     </collision>
   </link>
 
-  
-  <!-- 메카넘 휠 생성 매크로 -->
-  <xacro:macro name="mecanum_wheel" params="prefix x_reflect y_reflect">
+  <xacro:macro name="mecanum_wheel" params="prefix mesh_name x_reflect y_reflect">
     <link name="${prefix}_wheel_link">
       <visual>
-        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
         <geometry>
-          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+          <mesh filename="package://saps_bringup/meshes/${mesh_name}.stl"/>
         </geometry>
-        <material name="gray">
-          <color rgba="0.4 0.4 0.4 1.0"/>
-        </material>
+        <material name="wheel_gray"/>
       </visual>
       <collision>
         <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
@@ -56,305 +68,298 @@
     <joint name="${prefix}_wheel_joint" type="continuous">
       <parent link="base_link"/>
       <child link="${prefix}_wheel_link"/>
-      <origin xyz="${x_reflect * wheel_offset_x} ${y_reflect * wheel_offset_y} -0.015" rpy="0 0 0"/>
+      <origin xyz="${x_reflect * wheel_offset_x} ${y_reflect * wheel_offset_y} ${wheel_offset_z}" rpy="0 0 0"/>
       <axis xyz="0 1 0"/>
     </joint>
   </xacro:macro>
 
-  <!-- 4개 바퀴 인스턴스화 (FL, FR, RL, RR) -->
-  <xacro:mecanum_wheel prefix="fl" x_reflect="1" y_reflect="1" />
-  <xacro:mecanum_wheel prefix="fr" x_reflect="1" y_reflect="-1" />
-  <xacro:mecanum_wheel prefix="rl" x_reflect="-1" y_reflect="1" />
-  <xacro:mecanum_wheel prefix="rr" x_reflect="-1" y_reflect="-1" />
+  <xacro:mecanum_wheel prefix="fl" mesh_name="wheel_fl" x_reflect="1"  y_reflect="1"/>
+  <xacro:mecanum_wheel prefix="fr" mesh_name="wheel_fr" x_reflect="1"  y_reflect="-1"/>
+  <xacro:mecanum_wheel prefix="rl" mesh_name="wheel_rl" x_reflect="-1" y_reflect="1"/>
+  <xacro:mecanum_wheel prefix="rr" mesh_name="wheel_rr" x_reflect="-1" y_reflect="-1"/>
 
+  <!-- ===================================================================== -->
+  <!-- 3. 온보드 센서 (ICM20948 IMU & Intel RealSense D455)                  -->
+  <!-- ===================================================================== -->
   <link name="imu_link">
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <box size="0.028 0.028 0.001"/>
+        <box size="0.028 0.028 0.002"/>
       </geometry>
-      <material name="red">
-        <color rgba="0.8 0.1 0.1 1.0"/>
-      </material>
+      <material name="imu_red"/>
     </visual>
-    <collision>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
-      <geometry>
-        <box size="0.028 0.028 0.001"/>
-      </geometry>
-    </collision>
   </link>
-  
+
   <joint name="imu_joint" type="fixed">
     <parent link="base_link"/>
     <child link="imu_link"/>
-    <origin xyz="0 0 ${base_height/2 + 0.074}" rpy="0 0 0"/>
+    <origin xyz="0.0 0.0 ${deck_height}" rpy="0 0 0"/>
   </joint>
 
-  <!-- ############ SENSORS ############ -->
-
-  <!-- Intel RealSense D455 Camera -->
-  <!-- 1. 카메라 외형의 정중앙을 나타내는 링크 (시각적 박스를 여기에 둡니다) -->
+  <!-- Intel RealSense D455 (front.stl 내 마운트 홀 중심: X=+0.150m, Y=0.0m, Z=0.055m) -->
   <link name="camera_center_link">
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <box size="0.025 0.110 0.025"/> <!-- D455 실제 크기 -->
+        <mesh filename="package://saps_bringup/meshes/d455_camera.stl"/>
       </geometry>
-      <material name="black">
-        <color rgba="0.1 0.1 0.1 1.0"/>
-      </material>
+      <material name="sensor_black"/>
     </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.029 0.124 0.026"/>
+      </geometry>
+    </collision>
   </link>
 
   <joint name="camera_center_joint" type="fixed">
     <parent link="base_link"/>
     <child link="camera_center_link"/>
-    <!-- 로봇 앞쪽 중앙, 몸체 위 5cm에 위치. 실제 부착 위치에 맞게 자로 재서 수정하세요! -->
-    <origin xyz="0.14 0 ${base_height/2 + 0.015}" rpy="0 0 0"/>
+    <origin xyz="0.150 0.0 0.055" rpy="0 1.570796 0"/>
   </joint>
 
-  <!-- 2. RealSense 드라이버가 기준점으로dd 사용하는 실제 '왼쪽 뎁스 렌즈'의 위치 -->
   <link name="camera_link"/>
   <joint name="camera_lens_joint" type="fixed">
     <parent link="camera_center_link"/>
     <child link="camera_link"/>
-    <!-- D455는 정중앙에서 왼쪽(y축 양의방향)으로 4.75cm 떨어진 곳에 기준 뎁스 렌즈가 있습니다 -->
-    <origin xyz="0 0.0475 0" rpy="0 0 0"/>
+    <origin xyz="0.0 0.0475 0.0" rpy="0 0 0"/>
   </joint>
 
-  <!-- ####### Robot Arm ####### -->
-    <!-- 1. 공통 재질(Material) 정의 (매번 선언하지 않고 재사용) -->
-  <material name="white"><color rgba="1 1 1 1"/></material>
-  <material name="black"><color rgba="0 0 0 1"/></material>
-  <material name="blue"><color rgba="0 0 1 1"/></material>
-
-  <!-- 2. 링크(Mesh Link) 생성 매크로 -->
-  <xacro:macro name="mesh_link" params="name mesh_file material xyz:='0 0 0' rpy:='0 0 0'">
+  <!-- ===================================================================== -->
+  <!-- 4. 6축 로봇팔 (J1~J6: MKS SERVO42D/57D CAN + 말단 그리퍼 & ToF)       -->
+  <!--    - 로버 상판 장착 위치: X=0.0m (로버 정중앙 마운트), Y=0.0m, Z=0.080m -->
+  <!--    - 축간 거리 (STL 실측):                                            -->
+  <!--      * Base 바닥 -> J1 회전 플랜지: 98.0mm (0.098m)                   -->
+  <!--      * J1 플랜지 -> J2(Shoulder Pitch) 회전축: dZ=52.0mm (총 d1=150mm)-->
+  <!--      * J2 회전축 -> J3(Elbow Pitch) 회전축:    a2=200.0mm (0.200m)    -->
+  <!--      * J3 회전축 -> J4(Forearm Pitch) 회전축:  a3=200.0mm (0.200m)    -->
+  <!--      * J4 회전축 -> J5(Wrist Pitch) 회전축:    a4=100.0mm (0.100m)    -->
+  <!--      * J5 회전축 -> J6(Wrist Roll) 회전 플랜지: d5=91.0mm (0.091m)    -->
+  <!--      * J6 플랜지 -> 그리퍼 받침 상단:          d6=39.0mm  (총 780.0mm)-->
+  <!-- ===================================================================== -->
+  <xacro:macro name="arm_mesh_link" params="name mesh_file material">
     <link name="${name}">
       <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
         <geometry>
           <mesh filename="package://saps_bringup/meshes/${mesh_file}.stl"/>
         </geometry>
-        <origin xyz="${xyz}" rpy="${rpy}"/>
         <material name="${material}"/>
       </visual>
       <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
         <geometry>
           <mesh filename="package://saps_bringup/meshes/${mesh_file}.stl"/>
         </geometry>
-        <origin xyz="${xyz}" rpy="${rpy}"/>
       </collision>
     </link>
   </xacro:macro>
 
-  <!-- 3. 고정 조인트(Fixed Joint) 생성 매크로 -->
-  <xacro:macro name="fixed_joint" params="name parent child xyz rpy:='0 0 0'">
-    <joint name="${name}" type="fixed">
-      <parent link="${parent}"/>
-      <child link="${child}"/>
-      <origin xyz="${xyz}" rpy="${rpy}"/>
-    </joint>
-  </xacro:macro>
+  <xacro:arm_mesh_link name="arm_base_link" mesh_file="arm_base_link" material="arm_blue"/>
+  <xacro:arm_mesh_link name="arm_link1"     mesh_file="arm_link1"     material="arm_white"/>
+  <xacro:arm_mesh_link name="arm_link2"     mesh_file="arm_link2"     material="arm_blue"/>
+  <xacro:arm_mesh_link name="arm_link3"     mesh_file="arm_link3"     material="arm_white"/>
+  <xacro:arm_mesh_link name="arm_link4"     mesh_file="arm_link4"     material="arm_blue"/>
+  <xacro:arm_mesh_link name="arm_link5"     mesh_file="arm_link5"     material="arm_white"/>
+  <xacro:arm_mesh_link name="arm_link6"     mesh_file="arm_link6"     material="arm_blue"/>
 
-  <!-- =========== 링크(Links) 정의 =========== -->
-  <xacro:mesh_link name="bottom_frame" mesh_file="bottom_frame1" material="white"/>
-  <xacro:mesh_link name="bottom_frame1" mesh_file="bottom_frame2" material="black"/>
-
-  <!-- 기본 도형(실린더)을 사용하는 링크는 매크로 대신 직접 작성 -->
-  <link name="rotate_base_frame">
-    <visual>
-      <geometry><cylinder radius="0.005" length="0.002"/></geometry>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
-      <material name="white"/>
-    </visual>
-    <collision>
-      <geometry><cylinder radius="0.005" length="0.002"/></geometry>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
-    </collision>
-  </link>
-
-  <xacro:mesh_link name="rotate_frame" mesh_file="rotate_frame" material="white"/>
-  <xacro:mesh_link name="mx_64_rotate_frame" mesh_file="mx_64_rotate_frame" material="blue"/>
-  <xacro:mesh_link name="mx_64_connector_frame" mesh_file="mx_64_connector" material="blue"/>
-  <xacro:mesh_link name="link_arm_188_frame" mesh_file="link_arm_188" material="white"/>
-  <xacro:mesh_link name="ax_18_connector_frame" mesh_file="ax_18_connector" material="blue"/>
-  <xacro:mesh_link name="ax_18_connector1_frame" mesh_file="ax_18_connector1" material="blue"/>
-  <xacro:mesh_link name="link_arm_108_frame" mesh_file="link_arm_108" material="white"/>
-  <xacro:mesh_link name="ax_18_connector_frame1" mesh_file="ax_18_connector" material="blue"/>
-  
-  <!-- gripper_connector_frame은 offset이 필요하므로 xyz를 따로 넘겨줍니다 -->
-  <xacro:mesh_link name="gripper_connector_frame" mesh_file="gripper_connector" material="blue" xyz="0.0 0.0 -0.036"/>
-  <xacro:mesh_link name="gripper_frame" mesh_file="gripper_frame" material="black"/>
-  <xacro:mesh_link name="gripper_side1_frame" mesh_file="gripper_side1" material="white"/>
-  <xacro:mesh_link name="gripper_side2_frame" mesh_file="gripper_side2" material="white"/>
-  <xacro:mesh_link name="gripper_left_frame" mesh_file="test1" material="white"/>
-
-  <!-- =========== 조인트(Joints) 정의 =========== -->
-  
-  <!-- Fixed Joints (매크로 사용) -->
-  <xacro:fixed_joint name="base_to_bottom_frame_joint" parent="base_link" child="bottom_frame" xyz="0.076 0.0 0.0305" rpy="0.0 0.0 3.1415"/>
-  <xacro:fixed_joint name="bottom_frame1_joint" parent="bottom_frame" child="bottom_frame1" xyz="0.0 0.0 0.025"/>
-  <xacro:fixed_joint name="mx_64_rotate_frame_joint" parent="rotate_frame" child="mx_64_rotate_frame" xyz="0.0 0.0 0.0069" rpy="0.0 0.0 1.57"/>
-  <xacro:fixed_joint name="link_arm_188_frame_joint" parent="mx_64_connector_frame" child="link_arm_188_frame" xyz="0.0 0.0 0.03"/>
-  <xacro:fixed_joint name="ax_18_connector_frame_joint" parent="link_arm_188_frame" child="ax_18_connector_frame" xyz="0.0 0.0 0.214" rpy="3.1415 0.0 3.1415"/>
-  <xacro:fixed_joint name="link_arm_108_frame_joint" parent="ax_18_connector1_frame" child="link_arm_108_frame" xyz="0.0 -0.026 0.03" rpy="1.57 0.0 0.0"/>
-  <xacro:fixed_joint name="ax_18_connector_frame1_joint" parent="link_arm_108_frame" child="ax_18_connector_frame1" xyz="0.0 0.0 0.134" rpy="0.0 3.1415 0.0"/>
-  <xacro:fixed_joint name="gripper_frame1_joint" parent="gripper_frame" child="gripper_side1_frame" xyz="-0.0175 0.0 0.0"/>
-  <xacro:fixed_joint name="gripper_frame2_joint" parent="gripper_frame" child="gripper_side2_frame" xyz="0.0175 0.0 0.0"/>
-
-  <!-- Revolute Joints (복잡한 속성(limit, axis, mimic)이 많아 직접 유지) -->
-  <joint name="joint0" type="revolute">
-    <parent link="bottom_frame"/> <child link="rotate_base_frame"/>
-    <origin xyz="0.045 0.0 0.038" rpy="0.0 0.0 0.0"/> <axis xyz="0 0 1"/>
-    <limit lower="-1.57" upper="1.57" effort="1.0" velocity="1.0"/>
+  <!-- 로버 상판 -> 로봇팔 베이스 고정 조인트 (전방 마운트 + 후방 아령 카운터웨이트 배치) -->
+  <joint name="arm_base_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="arm_base_link"/>
+    <origin xyz="0.095 0.0 ${deck_height}" rpy="0 0 0"/>
   </joint>
-  <joint name="rotate_frame_joint" type="revolute">
-    <parent link="bottom_frame"/> <child link="rotate_frame"/>
-    <origin xyz="0.0 0.0 0.038" rpy="0.0 0.0 0.0"/> <axis xyz="0 0 1"/>
-    <mimic joint="joint0" multiplier="-0.5" offset="0"/>
-    <limit lower="-1.57" upper="1.57" effort="1.0" velocity="1.0"/>
-  </joint>
+
+  <!-- J1: Base Yaw (SERVO42D, CAN ID 0x01, 감속비 20:1) -->
   <joint name="joint1" type="revolute">
-    <parent link="rotate_frame"/> <child link="mx_64_connector_frame"/>
-    <origin xyz="0.0 0.0 0.0481" rpy="0.0 0.0 -1.57"/> <axis xyz="1 0 0"/>
-    <limit lower="-1.57" upper="1.57" effort="1.0" velocity="1.0"/>
+    <parent link="arm_base_link"/>
+    <child link="arm_link1"/>
+    <origin xyz="0.0 0.0 0.098" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="${-pi}" upper="${pi}" effort="15.0" velocity="2.0"/>
   </joint>
+
+  <!-- J2: Shoulder Pitch (SERVO57D, CAN ID 0x02, 감속비 30:1) -->
   <joint name="joint2" type="revolute">
-    <parent link="ax_18_connector_frame"/> <child link="ax_18_connector1_frame"/>
-    <origin xyz="0.0 0.0 0.0" rpy="0.0 3.1415 0.0"/> <axis xyz="1 0 0"/>
-    <limit lower="-1.57" upper="1.57" effort="1.0" velocity="1.0"/>
+    <parent link="arm_link1"/>
+    <child link="arm_link2"/>
+    <origin xyz="0.0 0.072 0.052" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.356" upper="2.356" effort="35.0" velocity="1.5"/>
   </joint>
+
+  <!-- J3: Elbow Pitch (SERVO57D, CAN ID 0x03, 감속비 30:1) -->
   <joint name="joint3" type="revolute">
-    <parent link="ax_18_connector_frame1"/> <child link="gripper_connector_frame"/>
-    <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 3.1415"/> <axis xyz="1 0 0"/>
-    <limit lower="-1.57" upper="1.57" effort="1.0" velocity="1.0"/>
+    <parent link="arm_link2"/>
+    <child link="arm_link3"/>
+    <origin xyz="0.0 -0.072 0.200" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.618" upper="2.618" effort="35.0" velocity="1.5"/>
   </joint>
+
+  <!-- J4: Forearm Pitch (SERVO42D, CAN ID 0x04, 감속비 20:1) -->
   <joint name="joint4" type="revolute">
-    <parent link="gripper_connector_frame"/> <child link="gripper_frame"/>
-    <origin xyz="0.0 -0.0185 -0.0835" rpy="3.1415 0.0 1.57"/> <axis xyz="0 0 1"/>
-    <limit lower="-1.57" upper="1.57" effort="1.0" velocity="1.0"/>
+    <parent link="arm_link3"/>
+    <child link="arm_link4"/>
+    <origin xyz="0.0 0.0485 0.200" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.618" upper="2.618" effort="15.0" velocity="2.0"/>
   </joint>
+
+  <!-- J5: Wrist Pitch (SERVO42D, CAN ID 0x05, 감속비 20:1) -->
+  <joint name="joint5" type="revolute">
+    <parent link="arm_link4"/>
+    <child link="arm_link5"/>
+    <origin xyz="0.0 -0.0485 0.100" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.356" upper="2.356" effort="15.0" velocity="2.0"/>
+  </joint>
+
+  <!-- J6: Wrist Roll (SERVO42D, CAN ID 0x06, 감속비 1:1) -->
+  <joint name="joint6" type="revolute">
+    <parent link="arm_link5"/>
+    <child link="arm_link6"/>
+    <origin xyz="0.0 0.0 0.091" rpy="0 0 1.570796"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="${-pi}" upper="${pi}" effort="5.0" velocity="3.14"/>
+  </joint>
+
+  <!-- ===================================================================== -->
+  <!-- 4-2. 4절 링크 대칭 그리퍼 (4-Bar Parallel Jaw Gripper + VL53L8CX ToF) -->
+  <!-- ===================================================================== -->
+  <xacro:arm_mesh_link name="gripper_left_gear_link"    mesh_file="gripper_left_gear"    material="arm_white"/>
+  <xacro:arm_mesh_link name="gripper_left_bar_link"     mesh_file="gripper_left_bar"     material="arm_white"/>
+  <xacro:arm_mesh_link name="gripper_left_frame"        mesh_file="gripper_left_finger"  material="sensor_black"/>
+  <xacro:arm_mesh_link name="gripper_right_gear_link"   mesh_file="gripper_right_gear"   material="arm_white"/>
+  <xacro:arm_mesh_link name="gripper_right_bar_link"    mesh_file="gripper_right_bar"    material="arm_white"/>
+  <xacro:arm_mesh_link name="gripper_right_finger_link" mesh_file="gripper_right_finger" material="sensor_black"/>
+
+  <!-- 그리퍼 구동 메인 조인트 (Dynamixel AX-18 연동: +0.20 rad[최대 열림] ~ +1.5329 rad[완전 닫힘]) -->
   <joint name="gripper_left_joint" type="revolute">
-    <parent link="gripper_side1_frame"/> <child link="gripper_left_frame"/>
-    <origin xyz="-0.0058 -0.012 0.024" rpy="0.0 0.0 0.0"/> <axis xyz="1 0 0"/>
-    <limit lower="0.0" upper="1.57" effort="1.0" velocity="1.0"/>
+    <parent link="arm_link6"/>
+    <child link="gripper_left_gear_link"/>
+    <origin xyz="-0.012 0.0 0.032" rpy="0 0 0"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="-0.40" upper="1.65" effort="2.0" velocity="2.0"/>
   </joint>
-  
-  <ros2_control name="DynamixelSystem" type="system">
+
+  <!-- 좌측 집게팔 평행 유지 조인트 (4절 링크 커플러 + 좌측 집게팔) -->
+  <joint name="gripper_left_finger_joint" type="revolute">
+    <parent link="gripper_left_gear_link"/>
+    <child link="gripper_left_frame"/>
+    <origin xyz="0.0 0.0 0.025" rpy="0 0 0"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="-1.05" upper="0.40" effort="2.0" velocity="2.0"/>
+    <mimic joint="gripper_left_joint" multiplier="-1.0" offset="0.0"/>
+  </joint>
+
+  <!-- 좌측 4절 보조 링크 조인트 -->
+  <joint name="gripper_left_bar_joint" type="revolute">
+    <parent link="arm_link6"/>
+    <child link="gripper_left_bar_link"/>
+    <origin xyz="-0.032 0.0 0.027" rpy="0 0 0"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="-0.40" upper="1.05" effort="2.0" velocity="2.0"/>
+    <mimic joint="gripper_left_joint" multiplier="1.0" offset="0.0"/>
+  </joint>
+
+  <!-- 우측 구동 기어 대칭 조인트 -->
+  <joint name="gripper_right_gear_joint" type="revolute">
+    <parent link="arm_link6"/>
+    <child link="gripper_right_gear_link"/>
+    <origin xyz="0.012 0.0 0.032" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-0.40" upper="1.05" effort="2.0" velocity="2.0"/>
+    <mimic joint="gripper_left_joint" multiplier="1.0" offset="0.0"/>
+  </joint>
+
+  <!-- 우측 집게팔 평행 유지 조인트 (4절 링크 커플러 + 우측 집게팔) -->
+  <joint name="gripper_right_finger_joint" type="revolute">
+    <parent link="gripper_right_gear_link"/>
+    <child link="gripper_right_finger_link"/>
+    <origin xyz="0.0 0.0 0.025" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.05" upper="0.40" effort="2.0" velocity="2.0"/>
+    <mimic joint="gripper_left_joint" multiplier="-1.0" offset="0.0"/>
+  </joint>
+
+  <!-- 우측 4절 보조 링크 조인트 -->
+  <joint name="gripper_right_bar_joint" type="revolute">
+    <parent link="arm_link6"/>
+    <child link="gripper_right_bar_link"/>
+    <origin xyz="0.032 0.0 0.027" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-0.40" upper="1.05" effort="2.0" velocity="2.0"/>
+    <mimic joint="gripper_left_joint" multiplier="1.0" offset="0.0"/>
+  </joint>
+
+  <!-- 말단 그리퍼 파지 중심점(TCP) 및 VL53L8CX ToF 센서 프레임 (tof_link) -->
+  <link name="gripper_tcp_link"/>
+  <joint name="gripper_tcp_joint" type="fixed">
+    <parent link="arm_link6"/>
+    <child link="gripper_tcp_link"/>
+    <origin xyz="0.0 0.0 0.097" rpy="0 0 0"/>
+  </joint>
+
+  <link name="tof_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://saps_bringup/meshes/vl53l8cx_sensor.stl"/>
+      </geometry>
+      <material name="sensor_black"/>
+    </visual>
+  </link>
+  <joint name="tof_joint" type="fixed">
+    <parent link="arm_link6"/>
+    <child link="tof_link"/>
+    <origin xyz="0.0 0.001 0.051" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ===================================================================== -->
+  <!-- 5. Dynamixel AX-18 그리퍼 전용 ros2_control 설정                      -->
+  <!-- ===================================================================== -->
+  <ros2_control name="DynamixelGripperSystem" type="system">
     <hardware>
-        <xacro:if value="$(arg use_fake_hardware)">
-            <plugin>mock_components/GenericSystem</plugin>
-        </xacro:if>
-
-        <xacro:unless value="$(arg use_fake_hardware)">
-            <plugin>dynamixel_hardware_interface/DynamixelHardware</plugin>
-            <param name="port_name">/dev/ttyUSB0</param>
-            <param name="baud_rate">115200</param>
-            
-            <param name="dynamixel_model_folder">/param/dxl_model</param>
-
-            <param name="error_timeout_ms">5000</param>
-            <param name="disable_torque_at_init">true</param>
-
-            <param name="number_of_joints">6</param>
-            <param name="number_of_transmissions">6</param>
-            <param name="dynamixel_state_pub_msg_name">dynamixel_hardware_interface/dxl_state</param>
-            <param name="get_dynamixel_data_srv_name">dynamixel_hardware_interface/get_dxl_data</param>
-            <param name="set_dynamixel_data_srv_name">dynamixel_hardware_interface/set_dxl_data</param>
-            <param name="reboot_dxl_srv_name">dynamixel_hardware_interface/reboot_dxl</param>
-            <param name="set_dxl_torque_srv_name">dynamixel_hardware_interface/set_dxl_torque</param>
-        </xacro:unless>
+      <xacro:if value="$(arg use_fake_hardware)">
+        <plugin>mock_components/GenericSystem</plugin>
+      </xacro:if>
+      <xacro:unless value="$(arg use_fake_hardware)">
+        <plugin>dynamixel_hardware_interface/DynamixelHardware</plugin>
+        <param name="port_name">/dev/ttyUSB1</param>
+        <param name="baud_rate">115200</param>
+        <param name="dynamixel_model_folder">/param/dxl_model</param>
+        <param name="error_timeout_ms">5000</param>
+        <param name="disable_torque_at_init">true</param>
+        <param name="number_of_joints">1</param>
+        <param name="number_of_transmissions">1</param>
+        <param name="dynamixel_state_pub_msg_name">dynamixel_hardware_interface/dxl_state</param>
+        <param name="get_dynamixel_data_srv_name">dynamixel_hardware_interface/get_dxl_data</param>
+        <param name="set_dynamixel_data_srv_name">dynamixel_hardware_interface/set_dxl_data</param>
+        <param name="reboot_dxl_srv_name">dynamixel_hardware_interface/reboot_dxl</param>
+        <param name="set_dxl_torque_srv_name">dynamixel_hardware_interface/set_dxl_torque</param>
+      </xacro:unless>
     </hardware>
 
-    <joint name="joint0">
-      <param name="id">1</param>
-      <command_interface name="position"/>
-      <state_interface name="position"/>
-      <state_interface name="velocity"/>
-    </joint>
-    <joint name="joint1">
-      <param name="id">2</param>
-      <command_interface name="position"/>
-      <state_interface name="position"/>
-      <state_interface name="velocity"/>
-    </joint>
-    <joint name="joint2">
-      <param name="id">3</param>
-      <command_interface name="position"/>
-      <state_interface name="position"/>
-      <state_interface name="velocity"/>
-    </joint>
-    <joint name="joint3">
-      <param name="id">4</param>
-      <command_interface name="position"/>
-      <state_interface name="position"/>
-      <state_interface name="velocity"/>
-    </joint>
-    <joint name="joint4">
-      <param name="id">5</param>
-      <command_interface name="position"/>
-      <state_interface name="position"/>
-      <state_interface name="velocity"/>
-    </joint>
     <joint name="gripper_left_joint">
       <param name="id">6</param>
       <command_interface name="position"/>
       <state_interface name="position"/>
       <state_interface name="velocity"/>
+      <state_interface name="effort"/>
     </joint>
 
-    <gpio name="dxl_joint0">
-      <param name="type">dxl</param>
-      <param name="ID">1</param>
-      <command_interface name="Goal Position"/>
-      <state_interface name="Present Position"/>
-      <state_interface name="Present Speed"/>
-      <param name="Return Delay Time">0</param>
-    </gpio>
-
-    <gpio name="dxl_joint1">
-      <param name="type">dxl</param>
-      <param name="ID">2</param>
-      <command_interface name="Goal Position"/>
-      <state_interface name="Present Position"/>
-      <state_interface name="Present Speed"/>
-      <param name="Return Delay Time">0</param>
-    </gpio>
-
-    <gpio name="dxl_joint2">
-      <param name="type">dxl</param>
-      <param name="ID">3</param>
-      <command_interface name="Goal Position"/>
-      <state_interface name="Present Position"/>
-      <state_interface name="Present Speed"/>
-      <param name="Return Delay Time">0</param>
-    </gpio>
-
-    <gpio name="dxl_joint3">
-      <param name="type">dxl</param>
-      <param name="ID">4</param>
-      <command_interface name="Goal Position"/>
-      <state_interface name="Present Position"/>
-      <state_interface name="Present Speed"/>
-      <param name="Return Delay Time">0</param>
-    </gpio>
-
-    <gpio name="dxl_joint4">
-      <param name="type">dxl</param>
-      <param name="ID">5</param>
-      <command_interface name="Goal Position"/>
-      <state_interface name="Present Position"/>
-      <state_interface name="Present Speed"/>
-      <param name="Return Delay Time">0</param>
-    </gpio>
-    <gpio name="dxl_joint5">
+    <gpio name="dxl_gripper">
       <param name="type">dxl</param>
       <param name="ID">6</param>
       <command_interface name="Goal Position"/>
       <state_interface name="Present Position"/>
       <state_interface name="Present Speed"/>
+      <state_interface name="Present Load"/>
       <param name="Return Delay Time">0</param>
     </gpio>
-    </ros2_control>
+  </ros2_control>
+
 </robot>

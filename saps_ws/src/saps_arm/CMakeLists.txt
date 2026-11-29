@@ -16,6 +16,7 @@ install(PROGRAMS
   scripts/fk_calc.py
   scripts/ik_controller_dh.py
   scripts/arm_task_planner.py
+  scripts/test_moving_stone.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
