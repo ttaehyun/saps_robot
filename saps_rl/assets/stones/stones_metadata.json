@@ -1,0 +1,158 @@
+[
+  {
+    "name": "stone_00",
+    "description": "flat_river_pebble",
+    "usd_file": "stone_00.usda",
+    "size_xyz": [
+      0.026,
+      0.044,
+      0.02
+    ],
+    "mass_kg": 0.0318,
+    "num_verts": 66,
+    "num_tris": 128
+  },
+  {
+    "name": "stone_01",
+    "description": "elongated_granite",
+    "usd_file": "stone_01.usda",
+    "size_xyz": [
+      0.028,
+      0.056,
+      0.028
+    ],
+    "mass_kg": 0.0611,
+    "num_verts": 50,
+    "num_tris": 96
+  },
+  {
+    "name": "stone_02",
+    "description": "angular_basalt",
+    "usd_file": "stone_02.usda",
+    "size_xyz": [
+      0.032,
+      0.036,
+      0.034
+    ],
+    "mass_kg": 0.0545,
+    "num_verts": 32,
+    "num_tris": 60
+  },
+  {
+    "name": "stone_03",
+    "description": "small_round_pebble",
+    "usd_file": "stone_03.usda",
+    "size_xyz": [
+      0.022,
+      0.027,
+      0.022
+    ],
+    "mass_kg": 0.03,
+    "num_verts": 76,
+    "num_tris": 148
+  },
+  {
+    "name": "stone_04",
+    "description": "oblong_slate",
+    "usd_file": "stone_04.usda",
+    "size_xyz": [
+      0.024,
+      0.052,
+      0.021
+    ],
+    "mass_kg": 0.0365,
+    "num_verts": 42,
+    "num_tris": 80
+  },
+  {
+    "name": "stone_05",
+    "description": "tall_quarry_rock",
+    "usd_file": "stone_05.usda",
+    "size_xyz": [
+      0.028,
+      0.038,
+      0.038
+    ],
+    "mass_kg": 0.0563,
+    "num_verts": 36,
+    "num_tris": 68
+  },
+  {
+    "name": "stone_06",
+    "description": "wide_limestone_cobble",
+    "usd_file": "stone_06.usda",
+    "size_xyz": [
+      0.034,
+      0.048,
+      0.024
+    ],
+    "mass_kg": 0.0545,
+    "num_verts": 60,
+    "num_tris": 116
+  },
+  {
+    "name": "stone_07",
+    "description": "jagged_wedge_stone",
+    "usd_file": "stone_07.usda",
+    "size_xyz": [
+      0.025,
+      0.046,
+      0.03
+    ],
+    "mass_kg": 0.048,
+    "num_verts": 30,
+    "num_tris": 56
+  },
+  {
+    "name": "stone_08",
+    "description": "compact_quartz_pebble",
+    "usd_file": "stone_08.usda",
+    "size_xyz": [
+      0.024,
+      0.031,
+      0.025
+    ],
+    "mass_kg": 0.03,
+    "num_verts": 58,
+    "num_tris": 112
+  },
+  {
+    "name": "stone_09",
+    "description": "long_narrow_stone",
+    "usd_file": "stone_09.usda",
+    "size_xyz": [
+      0.021,
+      0.058,
+      0.026
+    ],
+    "mass_kg": 0.0441,
+    "num_verts": 48,
+    "num_tris": 92
+  },
+  {
+    "name": "stone_10",
+    "description": "chunky_field_stone",
+    "usd_file": "stone_10.usda",
+    "size_xyz": [
+      0.033,
+      0.042,
+      0.035
+    ],
+    "mass_kg": 0.0675,
+    "num_verts": 40,
+    "num_tris": 76
+  },
+  {
+    "name": "stone_11",
+    "description": "ochre_creek_stone",
+    "usd_file": "stone_11.usda",
+    "size_xyz": [
+      0.027,
+      0.045,
+      0.028
+    ],
+    "mass_kg": 0.0474,
+    "num_verts": 50,
+    "num_tris": 96
+  }
+]

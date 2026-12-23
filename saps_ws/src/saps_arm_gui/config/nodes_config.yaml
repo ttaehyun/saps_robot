@@ -1,0 +1,66 @@
+# SAPS Arm GUI — Plug-and-Play ROS 2 Node Configuration
+# Supported placeholders in command:
+#   {can_interface}       -> selected CAN bus (can0 / can1)
+#   {use_fake_hardware}   -> true / false
+#   {arm_params_yaml}     -> resolved path to saps_arm_can/config/arm_params.yaml
+#   {max_joint_vel_deg_s} -> IK max joint velocity [deg/s]
+#   {move_time}           -> IK base move time [sec]
+#   {preferred_pitch_deg} -> IK preferred tool pitch [deg]
+
+nodes:
+  - key: mks_can_bridge
+    name: mks_can_bridge_node
+    pkg: saps_arm_can
+    group: core
+    command: >-
+      ros2 run saps_arm_can mks_can_bridge_node --ros-args
+      --params-file {arm_params_yaml}
+      -p can_interface:={can_interface}
+      -p use_fake_hardware:={use_fake_hardware}
+
+  - key: ik_controller
+    name: ik_controller_dh.py
+    pkg: saps_arm
+    group: core
+    command: >-
+      ros2 run saps_arm ik_controller_dh.py --ros-args
+      -p max_joint_vel_deg_s:={max_joint_vel_deg_s}
+      -p move_time:={move_time}
+      -p preferred_pitch_deg:={preferred_pitch_deg}
+
+  - key: fk_calc
+    name: fk_calc.py
+    pkg: saps_arm
+    group: core
+    command: ros2 run saps_arm fk_calc.py
+
+  - key: rviz2
+    name: RViz2 (URDF 3D)
+    pkg: saps_bringup
+    group: core
+    command: ros2 launch saps_bringup display.launch.py
+
+  # --- Research & 3D Simulator Extension Slots (Plug-and-Play) ---
+  - key: dmpc
+    name: dmpc_controller
+    pkg: research_ext
+    group: ext
+    command: echo "[dmpc_controller] Replace command in nodes_config.yaml to launch DMPC node."
+
+  - key: admittance
+    name: admittance_ctrl
+    pkg: research_ext
+    group: ext
+    command: echo "[admittance_ctrl] Replace command in nodes_config.yaml to launch Admittance node."
+
+  - key: marl
+    name: marl_policy_node
+    pkg: research_ext
+    group: ext
+    command: echo "[marl_policy_node] Replace command in nodes_config.yaml to launch MARL node."
+
+  - key: sim_3d
+    name: MuJoCo / Isaac Bridge
+    pkg: sim_ext
+    group: ext
+    command: echo "[sim_3d] Replace command in nodes_config.yaml to launch MuJoCo or Isaac Sim bridge."

@@ -1,0 +1,544 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="saps_robot">
+  <material name="dark_gray">
+    <color rgba="0.22 0.24 0.27 1.0" />
+  </material>
+  <material name="wheel_gray">
+    <color rgba="0.35 0.35 0.38 1.0" />
+  </material>
+  <material name="arm_white">
+    <color rgba="0.92 0.92 0.94 1.0" />
+  </material>
+  <material name="arm_blue">
+    <color rgba="0.15 0.38 0.82 1.0" />
+  </material>
+  <material name="sensor_black">
+    <color rgba="0.10 0.10 0.12 1.0" />
+  </material>
+  <material name="imu_red">
+    <color rgba="0.85 0.15 0.15 1.0" />
+  </material>
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/rover_body.stl" />
+      </geometry>
+      <material name="dark_gray" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.065" rpy="0 0 0" />
+      <geometry>
+        <box size="0.33 0.26 0.13" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="fl_wheel_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/wheel_fl.stl" />
+      </geometry>
+      <material name="wheel_gray" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="1.5707963 0 0" />
+      <geometry>
+        <cylinder radius="0.04" length="0.041" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="fl_wheel_joint" type="continuous">
+    <parent link="base_link" />
+    <child link="fl_wheel_link" />
+    <origin xyz="0.12 0.1055 0.018" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+  </joint>
+  <link name="fr_wheel_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/wheel_fr.stl" />
+      </geometry>
+      <material name="wheel_gray" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="1.5707963 0 0" />
+      <geometry>
+        <cylinder radius="0.04" length="0.041" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="fr_wheel_joint" type="continuous">
+    <parent link="base_link" />
+    <child link="fr_wheel_link" />
+    <origin xyz="0.12 -0.1055 0.018" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+  </joint>
+  <link name="rl_wheel_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/wheel_rl.stl" />
+      </geometry>
+      <material name="wheel_gray" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="1.5707963 0 0" />
+      <geometry>
+        <cylinder radius="0.04" length="0.041" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="rl_wheel_joint" type="continuous">
+    <parent link="base_link" />
+    <child link="rl_wheel_link" />
+    <origin xyz="-0.12 0.1055 0.018" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+  </joint>
+  <link name="rr_wheel_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/wheel_rr.stl" />
+      </geometry>
+      <material name="wheel_gray" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="1.5707963 0 0" />
+      <geometry>
+        <cylinder radius="0.04" length="0.041" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="rr_wheel_joint" type="continuous">
+    <parent link="base_link" />
+    <child link="rr_wheel_link" />
+    <origin xyz="-0.12 -0.1055 0.018" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+  </joint>
+  <link name="imu_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.028 0.028 0.002" />
+      </geometry>
+      <material name="imu_red" />
+    </visual>
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.001" />
+      <inertia ixx="1e-7" ixy="0.0" ixz="0.0" iyy="1e-7" iyz="0.0" izz="1e-7" />
+    </inertial>
+  </link>
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link" />
+    <child link="imu_link" />
+    <origin xyz="0.0 0.0 0.08" rpy="0 0 0" />
+  </joint>
+  <link name="camera_center_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/d455_camera.stl" />
+      </geometry>
+      <material name="sensor_black" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.029 0.124 0.026" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="camera_center_joint" type="fixed">
+    <parent link="base_link" />
+    <child link="camera_center_link" />
+    <origin xyz="0.150 0.0 0.055" rpy="0 1.570796 0" />
+  </joint>
+  <link name="camera_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.001" />
+      <inertia ixx="1e-7" ixy="0.0" ixz="0.0" iyy="1e-7" iyz="0.0" izz="1e-7" />
+    </inertial>
+  </link>
+  <joint name="camera_lens_joint" type="fixed">
+    <parent link="camera_center_link" />
+    <child link="camera_link" />
+    <origin xyz="0.0 0.0475 0.0" rpy="0 0 0" />
+  </joint>
+  <link name="arm_base_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/arm_base_link.stl" />
+      </geometry>
+      <material name="arm_blue" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/arm_base_link.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="arm_link1">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/arm_link1.stl" />
+      </geometry>
+      <material name="arm_white" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/arm_link1.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="arm_link2">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/arm_link2.stl" />
+      </geometry>
+      <material name="arm_blue" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/arm_link2.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="arm_link3">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/arm_link3.stl" />
+      </geometry>
+      <material name="arm_white" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/arm_link3.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="arm_link4">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/arm_link4.stl" />
+      </geometry>
+      <material name="arm_blue" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/arm_link4.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="arm_link5">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/arm_link5.stl" />
+      </geometry>
+      <material name="arm_white" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/arm_link5.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="arm_link6">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/arm_link6.stl" />
+      </geometry>
+      <material name="arm_blue" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/arm_link6.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="arm_base_joint" type="fixed">
+    <parent link="base_link" />
+    <child link="arm_base_link" />
+    <origin xyz="0.095 0.0 0.08" rpy="0 0 0" />
+  </joint>
+  <joint name="joint1" type="revolute">
+    <parent link="arm_base_link" />
+    <child link="arm_link1" />
+    <origin xyz="0.0 0.0 0.098" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-3.1415927" upper="3.1415927" effort="15.0" velocity="2.0" />
+  </joint>
+  <joint name="joint2" type="revolute">
+    <parent link="arm_link1" />
+    <child link="arm_link2" />
+    <origin xyz="0.0 0.072 0.052" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-2.356" upper="2.356" effort="35.0" velocity="1.5" />
+  </joint>
+  <joint name="joint3" type="revolute">
+    <parent link="arm_link2" />
+    <child link="arm_link3" />
+    <origin xyz="0.0 -0.072 0.200" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-2.618" upper="2.618" effort="35.0" velocity="1.5" />
+  </joint>
+  <joint name="joint4" type="revolute">
+    <parent link="arm_link3" />
+    <child link="arm_link4" />
+    <origin xyz="0.0 0.0485 0.200" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-2.618" upper="2.618" effort="15.0" velocity="2.0" />
+  </joint>
+  <joint name="joint5" type="revolute">
+    <parent link="arm_link4" />
+    <child link="arm_link5" />
+    <origin xyz="0.0 -0.0485 0.100" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-2.356" upper="2.356" effort="15.0" velocity="2.0" />
+  </joint>
+  <joint name="joint6" type="revolute">
+    <parent link="arm_link5" />
+    <child link="arm_link6" />
+    <origin xyz="0.0 0.0 0.091" rpy="0 0 1.570796" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.5707963" upper="1.5707963" effort="5.0" velocity="3.14" />
+  </joint>
+  <link name="gripper_left_gear_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/gripper_left_gear.stl" />
+      </geometry>
+      <material name="arm_white" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/gripper_left_gear.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="gripper_left_bar_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/gripper_left_bar.stl" />
+      </geometry>
+      <material name="arm_white" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/gripper_left_bar.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="gripper_left_frame">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/gripper_left_finger.stl" />
+      </geometry>
+      <material name="sensor_black" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/gripper_left_finger.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="gripper_right_gear_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/gripper_right_gear.stl" />
+      </geometry>
+      <material name="arm_white" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/gripper_right_gear.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="gripper_right_bar_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/gripper_right_bar.stl" />
+      </geometry>
+      <material name="arm_white" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/gripper_right_bar.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="gripper_right_finger_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/gripper_right_finger.stl" />
+      </geometry>
+      <material name="sensor_black" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/gripper_right_finger.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="gripper_left_joint" type="revolute">
+    <parent link="arm_link6" />
+    <child link="gripper_left_gear_link" />
+    <origin xyz="-0.012 0.0 0.032" rpy="0 0 0" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-0.40" upper="1.65" effort="2.0" velocity="2.0" />
+  </joint>
+  <joint name="gripper_left_finger_joint" type="revolute">
+    <parent link="gripper_left_gear_link" />
+    <child link="gripper_left_frame" />
+    <origin xyz="0.0 0.0 0.025" rpy="0 0 0" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-1.05" upper="0.40" effort="2.0" velocity="2.0" />
+    <mimic joint="gripper_left_joint" multiplier="-1.0" offset="0.0" />
+  </joint>
+  <joint name="gripper_left_bar_joint" type="revolute">
+    <parent link="arm_link6" />
+    <child link="gripper_left_bar_link" />
+    <origin xyz="-0.032 0.0 0.027" rpy="0 0 0" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-0.40" upper="1.05" effort="2.0" velocity="2.0" />
+    <mimic joint="gripper_left_joint" multiplier="1.0" offset="0.0" />
+  </joint>
+  <joint name="gripper_right_gear_joint" type="revolute">
+    <parent link="arm_link6" />
+    <child link="gripper_right_gear_link" />
+    <origin xyz="0.012 0.0 0.032" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.40" upper="1.05" effort="2.0" velocity="2.0" />
+    <mimic joint="gripper_left_joint" multiplier="1.0" offset="0.0" />
+  </joint>
+  <joint name="gripper_right_finger_joint" type="revolute">
+    <parent link="gripper_right_gear_link" />
+    <child link="gripper_right_finger_link" />
+    <origin xyz="0.0 0.0 0.025" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-1.05" upper="0.40" effort="2.0" velocity="2.0" />
+    <mimic joint="gripper_left_joint" multiplier="-1.0" offset="0.0" />
+  </joint>
+  <joint name="gripper_right_bar_joint" type="revolute">
+    <parent link="arm_link6" />
+    <child link="gripper_right_bar_link" />
+    <origin xyz="0.032 0.0 0.027" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.40" upper="1.05" effort="2.0" velocity="2.0" />
+    <mimic joint="gripper_left_joint" multiplier="1.0" offset="0.0" />
+  </joint>
+  <link name="gripper_tcp_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.001" />
+      <inertia ixx="1e-7" ixy="0.0" ixz="0.0" iyy="1e-7" iyz="0.0" izz="1e-7" />
+    </inertial>
+  </link>
+  <joint name="gripper_tcp_joint" type="fixed">
+    <parent link="arm_link6" />
+    <child link="gripper_tcp_link" />
+    <origin xyz="0.0 0.0 0.097" rpy="0 0 0" />
+  </joint>
+  <link name="tof_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../../saps_ws/src/saps_bringup/meshes/vl53l8cx_sensor.stl" />
+      </geometry>
+      <material name="sensor_black" />
+    </visual>
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.001" />
+      <inertia ixx="1e-7" ixy="0.0" ixz="0.0" iyy="1e-7" iyz="0.0" izz="1e-7" />
+    </inertial>
+  </link>
+  <joint name="tof_joint" type="fixed">
+    <parent link="arm_link6" />
+    <child link="tof_link" />
+    <origin xyz="0.0 0.001 0.051" rpy="0 0 0" />
+  </joint>
+  <material name="silicone_pad">
+    <color rgba="0.72 0.90 0.92 0.90" />
+  </material>
+  <link name="gripper_left_pad_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.003 0.026 0.038" />
+      </geometry>
+      <material name="silicone_pad" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.003 0.026 0.038" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0035" />
+      <inertia ixx="5e-7" ixy="0.0" ixz="0.0" iyy="4e-7" iyz="0.0" izz="2e-7" />
+    </inertial>
+  </link>
+  <joint name="gripper_left_pad_joint" type="fixed">
+    <parent link="gripper_left_frame" />
+    <child link="gripper_left_pad_link" />
+    <origin xyz="-0.0005 0.001 0.045" rpy="0 0 0" />
+  </joint>
+  <link name="gripper_right_pad_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.003 0.026 0.038" />
+      </geometry>
+      <material name="silicone_pad" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.003 0.026 0.038" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0035" />
+      <inertia ixx="5e-7" ixy="0.0" ixz="0.0" iyy="4e-7" iyz="0.0" izz="2e-7" />
+    </inertial>
+  </link>
+  <joint name="gripper_right_pad_joint" type="fixed">
+    <parent link="gripper_right_finger_link" />
+    <child link="gripper_right_pad_link" />
+    <origin xyz="0.0005 0.001 0.045" rpy="0 0 0" />
+  </joint>
+</robot>

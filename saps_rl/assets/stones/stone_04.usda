@@ -1,0 +1,60 @@
+#usda 1.0
+(
+    defaultPrim = "Stone"
+    metersPerUnit = 1
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "Stone" (
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "PhysxRigidBodyAPI"]
+    customData = {
+        double3 saps_size_xyz = (0.02400, 0.05200, 0.02100)
+    }
+)
+{
+    float physics:mass = 0.03650
+    int physxRigidBody:solverPositionIterationCount = 16
+    int physxRigidBody:solverVelocityIterationCount = 1
+    float physxRigidBody:maxDepenetrationVelocity = 1.0
+
+    def Material "RockVisualMat"
+    {
+        token outputs:surface.connect = </Stone/RockVisualMat/Shader.outputs:surface>
+        def Shader "Shader"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.400, 0.430, 0.470)
+            float inputs:roughness = 0.88
+            float inputs:metallic = 0.02
+            token outputs:surface
+        }
+    }
+
+    def Material "RockPhysicsMat" (
+        prepend apiSchemas = ["PhysicsMaterialAPI", "PhysxMaterialAPI"]
+    )
+    {
+        float physics:staticFriction = 0.95
+        float physics:dynamicFriction = 0.80
+        float physics:restitution = 0.02
+        token physxMaterial:frictionCombineMode = "multiply"
+        token physxMaterial:restitutionCombineMode = "min"
+    }
+
+    def Mesh "RockMesh" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "PhysxCollisionAPI"]
+    )
+    {
+        float3[] extent = [(-0.01200, -0.02600, -0.01050), (0.01200, 0.02600, 0.01050)]
+        int[] faceVertexCounts = [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [0, 2, 4, 0, 4, 7, 0, 7, 6, 0, 6, 5, 0, 5, 3, 0, 3, 1, 13, 11, 9, 13, 9, 8, 13, 8, 10, 13, 10, 12, 16, 14, 15, 15, 14, 17, 15, 17, 19, 15, 19, 20, 15, 20, 18, 16, 21, 0, 16, 0, 1, 16, 1, 22, 16, 22, 17, 16, 17, 14, 9, 23, 21, 9, 21, 16, 9, 16, 15, 9, 15, 18, 9, 18, 8, 17, 22, 24, 17, 24, 25, 17, 25, 19, 23, 26, 27, 23, 27, 2, 23, 2, 0, 23, 0, 21, 8, 18, 20, 8, 20, 10, 22, 1, 3, 22, 3, 24, 26, 23, 9, 26, 9, 11, 26, 11, 28, 12, 10, 20, 12, 20, 19, 12, 19, 25, 12, 25, 29, 12, 29, 30, 27, 31, 4, 27, 4, 2, 29, 25, 24, 29, 24, 3, 29, 3, 5, 29, 5, 32, 29, 32, 33, 27, 26, 28, 27, 28, 34, 27, 34, 31, 35, 13, 12, 35, 12, 30, 35, 30, 36, 6, 32, 5, 37, 34, 28, 37, 28, 11, 37, 11, 13, 37, 13, 35, 37, 35, 38, 30, 29, 33, 30, 33, 39, 30, 39, 36, 4, 31, 34, 4, 34, 37, 4, 37, 40, 4, 40, 7, 38, 35, 36, 38, 36, 39, 38, 39, 41, 7, 40, 41, 7, 41, 39, 7, 39, 33, 7, 33, 32, 7, 32, 6, 40, 37, 38, 40, 38, 41]
+        point3f[] points = [(0.004423, 0.010879, -0.010500), (-0.003201, 0.011003, -0.010500), (0.007054, 0.004106, -0.010500), (-0.007171, -0.000311, -0.010500), (0.007736, -0.006799, -0.010500), (-0.006355, -0.010157, -0.010500), (-0.003836, -0.013149, -0.010500), (0.000618, -0.016093, -0.010500), (-0.001836, 0.012906, 0.010500), (0.004138, 0.004672, 0.010500), (-0.005299, 0.010867, 0.010500), (0.005246, -0.003161, 0.010500), (-0.005448, 0.009018, 0.010500), (0.001377, -0.013839, 0.010500), (-0.000113, 0.026000, -0.000390), (-0.000054, 0.025970, -0.000273), (0.001058, 0.025282, -0.000859), (-0.003041, 0.024316, -0.001553), (-0.003313, 0.016577, 0.009366), (-0.007886, 0.016266, 0.004174), (-0.005456, 0.014643, 0.009534), (0.005838, 0.021896, -0.003082), (-0.005237, 0.013761, -0.008669), (0.009502, 0.014998, -0.001799), (-0.008783, 0.005113, -0.008358), (-0.011981, 0.001677, -0.001936), (0.012000, 0.004803, -0.003704), (0.010463, -0.002075, -0.009187), (0.011295, -0.004712, -0.000008), (-0.012000, -0.003084, -0.001173), (-0.010198, -0.006831, 0.003230), (0.010023, -0.005362, -0.009467), (-0.006467, -0.011800, -0.010042), (-0.008325, -0.013747, -0.006318), (0.009593, -0.015151, -0.003315), (0.001027, -0.016214, 0.009688), (-0.003860, -0.023078, 0.004370), (0.006097, -0.022073, -0.001744), (0.001491, -0.024093, 0.004414), (-0.003172, -0.025149, 0.003061), (0.003053, -0.024007, -0.003105), (-0.001445, -0.026000, 0.002721)]
+        uniform token subdivisionScheme = "none"
+        uniform token physics:approximation = "convexHull"
+        float physxCollision:contactOffset = 0.002
+        float physxCollision:restOffset = 0.0
+        rel material:binding = </Stone/RockVisualMat>
+        rel material:binding:physics = </Stone/RockPhysicsMat>
+    }
+}
