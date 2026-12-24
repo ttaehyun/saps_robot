@@ -25,6 +25,11 @@ parser.add_argument("--steps", type=int, default=420, help="Steps to evaluate in
 parser.add_argument("--debug_contact", action="store_true", help="Print gripper pad contact forces every few steps.")
 parser.add_argument("--debug_env", type=int, default=0, help="Env index to print contact debug info for.")
 parser.add_argument("--debug_every", type=int, default=3, help="Print contact debug info every N policy steps.")
+parser.add_argument(
+    "--hybrid_ik",
+    action="store_true",
+    help="Hybrid mode: RL picks & lifts +6cm, then 6-DOF Analytical IK + 5th-Order Quintic Spline carries & drops into rear basket with 3D GUI trajectory lines.",
+)
 add_launcher_args(parser)
 args_cli = parser.parse_args()
 args_cli.require_kit = True
@@ -92,11 +97,26 @@ def main() -> None:
             onnx_out = sess.run(None, {in_name: dummy_obs})[0]
             print("=" * 80)
             print(f"[Playing Checkpoint] {ckpt_path}")
-            print(f"[Playback Mode]      {'Fast-Forward' if args_cli.fast else 'Real-Time 1.0x (30.0 Hz)'} | speed_scale={args_cli.speed_scale}")
+            print(
+                f"[Playback Mode]      {'Hybrid (RL Pick + 5th-Order Quintic IK Drop)' if args_cli.hybrid_ik else 'Pure RL'} | "
+                f"{'Fast-Forward' if args_cli.fast else 'Real-Time 1.0x (30.0 Hz)'} | speed_scale={args_cli.speed_scale}"
+            )
             print(f"[ONNX Verified]      {onnx_file} | Output shape: {onnx_out.shape}")
             print("=" * 80)
 
+            hybrid_mgr = None
+            if args_cli.hybrid_ik:
+                from saps_rl.hybrid_ik_planner import HybridBasketDropManager
+
+                hybrid_mgr = HybridBasketDropManager(
+                    num_envs=raw_env.num_envs,
+                    device=raw_env.device,
+                    step_dt=raw_env.step_dt,
+                    speed_scale=args_cli.speed_scale,
+                )
+
             obs = vec_env.get_observations()
+            dones = None
             step = 0
             step_dt = raw_env.step_dt
             max_steps = args_cli.steps if args_cli.headless else 10_000_000
@@ -105,9 +125,16 @@ def main() -> None:
                 if not args_cli.headless:
                     if not any(v.is_running() and not v.is_closed for v in raw_env.sim.visualizers):
                         break
+                if hybrid_mgr is not None:
+                    mask, ext_arm, ext_grip = hybrid_mgr.update(raw_env, dones=dones)
+                    raw_env.ext_override_mask = mask
+                    raw_env.ext_arm_targets = ext_arm
+                    raw_env.ext_grip_targets = ext_grip
+                    if not args_cli.headless and step % 3 == 0:
+                        hybrid_mgr.draw_trajectories_isaac_gui(raw_env)
                 with torch.inference_mode():
                     actions = policy(obs)
-                obs, _, _, _ = vec_env.step(actions)
+                obs, _, dones, _ = vec_env.step(actions)
                 step += 1
 
                 if args_cli.debug_contact and step % args_cli.debug_every == 0:

@@ -9,10 +9,10 @@ from isaaclab_rl.rsl_rl import RslRlMLPModelCfg, RslRlOnPolicyRunnerCfg, RslRlPp
 @configclass
 class SapsArmPPORunnerCfg(RslRlOnPolicyRunnerCfg):
     num_steps_per_env: int = 48
-    max_iterations: int = 800
+    max_iterations: int = 1200
     save_interval: int = 100
     experiment_name: str = "saps_arm_grasp"
-    clip_actions: float = 1.0
+    clip_actions: float = 5.0
     obs_groups: dict[str, list[str]] = {"actor": ["policy"], "critic": ["policy"]}
 
     actor = RslRlMLPModelCfg(
@@ -22,7 +22,7 @@ class SapsArmPPORunnerCfg(RslRlOnPolicyRunnerCfg):
         distribution_cfg=RslRlMLPModelCfg.GaussianDistributionCfg(
             init_std=0.45,
             std_type="scalar",
-            std_range=(0.12, 0.55),
+            std_range=(0.08, 0.20),
         ),
     )
     critic = RslRlMLPModelCfg(

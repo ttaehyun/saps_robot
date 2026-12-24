@@ -4,7 +4,7 @@
         string creator = "URDF USD Converter v0.3.2"
     }
     defaultPrim = "saps_robot"
-    doc = """Generated from Composed Stage of root layer /home/th/saps_robot/saps_rl/assets/usd/saps_robot/.asset-transformer-fx3j243z/payloads/base.usd
+    doc = """Generated from Composed Stage of root layer /home/th/saps_robot/saps_rl/assets/usd/saps_robot/.asset-transformer-ok9qe1br/payloads/base.usd
 """
     endTimeCode = 1000000
     kilogramsPerUnit = 1
@@ -844,7 +844,7 @@ def Xform "saps_robot" (
                 }
             }
 
-            def Cube "box" (
+            def Cube "rover_chassis_floor" (
                 prepend apiSchemas = ["PhysicsCollisionAPI"]
             )
             {
@@ -852,8 +852,60 @@ def Xform "saps_robot" (
                 uniform token purpose = "guide"
                 double size = 1
                 quatf xformOp:orient = (1, 0, 0, 0)
-                float3 xformOp:scale = (0.33, 0.26, 0.13)
-                double3 xformOp:translate = (0, 0, 0.065)
+                float3 xformOp:scale = (0.33, 0.26, 0.08)
+                double3 xformOp:translate = (0, 0, 0.04)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def Cube "basket_rear_wall" (
+                prepend apiSchemas = ["PhysicsCollisionAPI"]
+            )
+            {
+                float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+                uniform token purpose = "guide"
+                double size = 1
+                quatf xformOp:orient = (1, 0, 0, 0)
+                float3 xformOp:scale = (0.008, 0.26, 0.05)
+                double3 xformOp:translate = (-0.161, 0, 0.105)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def Cube "basket_front_wall" (
+                prepend apiSchemas = ["PhysicsCollisionAPI"]
+            )
+            {
+                float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+                uniform token purpose = "guide"
+                double size = 1
+                quatf xformOp:orient = (1, 0, 0, 0)
+                float3 xformOp:scale = (0.005, 0.26, 0.05)
+                double3 xformOp:translate = (-0.0175, 0, 0.105)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def Cube "basket_left_wall" (
+                prepend apiSchemas = ["PhysicsCollisionAPI"]
+            )
+            {
+                float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+                uniform token purpose = "guide"
+                double size = 1
+                quatf xformOp:orient = (1, 0, 0, 0)
+                float3 xformOp:scale = (0.15, 0.008, 0.05)
+                double3 xformOp:translate = (-0.09, 0.126, 0.105)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def Cube "basket_right_wall" (
+                prepend apiSchemas = ["PhysicsCollisionAPI"]
+            )
+            {
+                float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+                uniform token purpose = "guide"
+                double size = 1
+                quatf xformOp:orient = (1, 0, 0, 0)
+                float3 xformOp:scale = (0.15, 0.008, 0.05)
+                double3 xformOp:translate = (-0.09, -0.126, 0.105)
                 uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
             }
         }

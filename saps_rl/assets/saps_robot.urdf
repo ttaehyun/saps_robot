@@ -26,10 +26,34 @@
       </geometry>
       <material name="dark_gray" />
     </visual>
-    <collision>
-      <origin xyz="0 0 0.065" rpy="0 0 0" />
+    <collision name="rover_chassis_floor">
+      <origin xyz="0.0 0.0 0.040" rpy="0 0 0" />
       <geometry>
-        <box size="0.33 0.26 0.13" />
+        <box size="0.330 0.260 0.080" />
+      </geometry>
+    </collision>
+    <collision name="basket_rear_wall">
+      <origin xyz="-0.161 0.0 0.105" rpy="0 0 0" />
+      <geometry>
+        <box size="0.008 0.260 0.050" />
+      </geometry>
+    </collision>
+    <collision name="basket_front_wall">
+      <origin xyz="-0.0175 0.0 0.105" rpy="0 0 0" />
+      <geometry>
+        <box size="0.005 0.260 0.050" />
+      </geometry>
+    </collision>
+    <collision name="basket_left_wall">
+      <origin xyz="-0.090 0.126 0.105" rpy="0 0 0" />
+      <geometry>
+        <box size="0.150 0.008 0.050" />
+      </geometry>
+    </collision>
+    <collision name="basket_right_wall">
+      <origin xyz="-0.090 -0.126 0.105" rpy="0 0 0" />
+      <geometry>
+        <box size="0.150 0.008 0.050" />
       </geometry>
     </collision>
   </link>
@@ -415,7 +439,7 @@
     <child link="gripper_left_gear_link" />
     <origin xyz="-0.012 0.0 0.032" rpy="0 0 0" />
     <axis xyz="0 -1 0" />
-    <limit lower="-0.40" upper="1.65" effort="2.0" velocity="2.0" />
+    <limit lower="-0.40" upper="1.05" effort="2.0" velocity="2.0" />
   </joint>
   <joint name="gripper_left_finger_joint" type="revolute">
     <parent link="gripper_left_gear_link" />

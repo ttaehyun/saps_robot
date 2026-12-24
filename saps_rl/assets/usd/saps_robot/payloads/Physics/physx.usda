@@ -144,7 +144,7 @@ over "saps_robot"
                                                     )
                                                     {
                                                         float physxCollision:contactOffset = 0.0025
-                                                        float physxCollision:restOffset = 0.0
+                                                        float physxCollision:restOffset = 0
                                                     }
                                                 }
                                             }
@@ -161,7 +161,7 @@ over "saps_robot"
                                                     )
                                                     {
                                                         float physxCollision:contactOffset = 0.0025
-                                                        float physxCollision:restOffset = 0.0
+                                                        float physxCollision:restOffset = 0
                                                     }
                                                 }
                                             }

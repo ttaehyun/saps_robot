@@ -710,7 +710,31 @@ over "saps_robot"
                 }
             }
 
-            over "box" (
+            over "rover_chassis_floor" (
+                prepend apiSchemas = ["NewtonCollisionAPI"]
+            )
+            {
+            }
+
+            over "basket_rear_wall" (
+                prepend apiSchemas = ["NewtonCollisionAPI"]
+            )
+            {
+            }
+
+            over "basket_front_wall" (
+                prepend apiSchemas = ["NewtonCollisionAPI"]
+            )
+            {
+            }
+
+            over "basket_left_wall" (
+                prepend apiSchemas = ["NewtonCollisionAPI"]
+            )
+            {
+            }
+
+            over "basket_right_wall" (
                 prepend apiSchemas = ["NewtonCollisionAPI"]
             )
             {

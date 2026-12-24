@@ -118,6 +118,32 @@ def append_silicone_pads(urdf_root: ET.Element) -> None:
         ET.SubElement(joint_el, "origin", {"xyz": origin_xyz, "rpy": "0 0 0"})
 
 
+def replace_rover_hollow_basket_collisions(urdf_root: ET.Element) -> None:
+    """Replace base_link's solid bounding box with exact hollow rear basket colliders (1 deck + 4 walls)."""
+    for link_el in urdf_root.findall("link"):
+        if link_el.attrib.get("name") != "base_link":
+            continue
+        for old_col in list(link_el.findall("collision")):
+            link_el.remove(old_col)
+
+        # Exact CAD dimensions measured from rover_body.stl (in base_link frame):
+        # - Lower chassis + basket floor: X [-0.165, +0.165], Y [-0.130, +0.130], Z [0.000, +0.080]
+        # - Open-top rear basket cavity : X [-0.157, -0.020] (137mm), Y [-0.122, +0.122] (244mm), Z [0.080, 0.130] (50mm)
+        box_specs = [
+            ("rover_chassis_floor", "0.0 0.0 0.040", "0.330 0.260 0.080"),
+            ("basket_rear_wall", "-0.161 0.0 0.105", "0.008 0.260 0.050"),
+            ("basket_front_wall", "-0.0175 0.0 0.105", "0.005 0.260 0.050"),
+            ("basket_left_wall", "-0.090 0.126 0.105", "0.150 0.008 0.050"),
+            ("basket_right_wall", "-0.090 -0.126 0.105", "0.150 0.008 0.050"),
+        ]
+        for col_name, xyz, size in box_specs:
+            col = ET.SubElement(link_el, "collision", {"name": col_name})
+            ET.SubElement(col, "origin", {"xyz": xyz, "rpy": "0 0 0"})
+            geom = ET.SubElement(col, "geometry")
+            ET.SubElement(geom, "box", {"size": size})
+        break
+
+
 def build_urdf() -> Path:
     tree = ET.parse(XACRO_PATH)
     root = tree.getroot()
@@ -174,14 +200,20 @@ def build_urdf() -> Path:
                 add_minimal_inertial_if_needed(expanded)
             urdf_root.append(expanded)
 
+    replace_rover_hollow_basket_collisions(urdf_root)
     append_silicone_pads(urdf_root)
     # Enforce real hardware [-90 deg, +90 deg] cable-protection limit on wrist yaw (joint6)
+    # and match gripper_left_joint upper limit (+1.05 rad) to its 5 mimic follower joints
     for j_el in urdf_root.findall("joint"):
-        if j_el.attrib.get("name") == "joint6":
-            lim = j_el.find("limit")
-            if lim is not None:
-                lim.attrib["lower"] = f"{-math.pi / 2.0:.7f}"
-                lim.attrib["upper"] = f"{math.pi / 2.0:.7f}"
+        j_name = j_el.attrib.get("name")
+        lim = j_el.find("limit")
+        if lim is None:
+            continue
+        if j_name == "joint6":
+            lim.attrib["lower"] = f"{-math.pi / 2.0:.7f}"
+            lim.attrib["upper"] = f"{math.pi / 2.0:.7f}"
+        elif j_name == "gripper_left_joint":
+            lim.attrib["upper"] = "1.05"
     ET.indent(urdf_root, space="  ")
     OUT_URDF_PATH.parent.mkdir(parents=True, exist_ok=True)
     urdf_tree = ET.ElementTree(urdf_root)
