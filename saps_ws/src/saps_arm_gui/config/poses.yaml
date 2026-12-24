@@ -1,10 +1,33 @@
-# SAPS Arm GUI — User-Saved Joint & IK Pose Presets
-# Automatically updated when saving/deleting poses from the GUI.
-
 joint_presets:
-  Home (Vertical): [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-
+  Home (Vertical):
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
 ik_presets:
-  Ready: [0.320, 0.000, 0.420]
-  Pick L: [0.400, 0.120, 0.220]
-  Pick R: [0.380, -0.120, 0.260]
+  Ready:
+  - 0.32
+  - 0.0
+  - 0.42
+  Pick L:
+  - 0.4
+  - 0.12
+  - 0.22
+  Pick R:
+  - 0.38
+  - -0.12
+  - 0.26
+  Home:
+  - -0.1326
+  - -0.0002
+  - 0.614
+  Pick_test:
+  - 0.415
+  - -0.0936
+  - 0.3337
+  Pick_test_2:
+  - -0.1683
+  - -0.0048
+  - 0.1824
